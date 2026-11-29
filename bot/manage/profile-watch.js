@@ -12,9 +12,71 @@ function readMember(m){
  const profileId=[1,2,4].includes(profileType)?'':rawLink!=null?id(rawLink):null;
  return {id:user,name:clean(m.nickName??m.nickname??m.name??m.profileName),profileType,profileId};
 }
+
+/** Fresh, room-scoped roster. Never treat a failed page as a complete snapshot. */
+async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const carriage=client._carriage;
+ const check=()=>{if(!carriage||client._carriage!==carriage||client.connected===false)throw Error('profile roster disconnected');};
+ function bodyOf(res,method){
+  check();
+  if(!res||!res.body)throw Error(method+' missing body');
+  for(const status of [res.status,res.body.status])if(status!=null&&Number(status)!==0)throw Error(method+' status '+(Number.isFinite(Number(status))?Number(status):'unknown'));
+  return res.body;
+ }
+ const memberList=b=>[b.members,b.memberList,b.memList,b.m].find(Array.isArray);
+ const members=new Map(),ids=new Set();
+ function add(m){
+  const v=readMember(m);if(!v)return;
+  ids.add(v.id);members.set(v.id,{...members.get(v.id),...m});
+ }
+ let token=0,completed=false,hadList=false;
+ const visited=new Set();
+ try{
+  for(let page=0;page<40;page++){
+   check();
+   const body=bodyOf(await carriage.memList({chatId:room,token,excludeMe:false}),'MEMLIST');
+   const list=memberList(body),rawIds=Array.isArray(body.memberIds)?body.memberIds:[];
+   if(!list&&!Array.isArray(body.memberIds))throw Error('MEMLIST roster missing');
+   hadList=true;
+   for(const m of list||[])add(m);
+   for(const value of rawIds){const u=id(value);if(u)ids.add(u);}
+   const next=String(body.nextToken??body.token??body.memberToken??0);
+   if(next==='0'||next===''){if(body.hasMore===true)throw Error('MEMLIST missing continuation');completed=true;break;}
+   if(!id(next)||visited.has(next))throw Error('MEMLIST repeated or invalid continuation');
+   visited.add(next);token=next;await delay(250);
+  }
+  if(!completed||!ids.size)throw Error('MEMLIST incomplete or empty');
+ }catch(error){
+  check();
+  // Only use the old single response if pagination did not start; never
+  // substitute a possibly truncated snapshot after a later page failed.
+  if(hadList&&ids.size)throw error;
+  const body=bodyOf(await carriage.chatOnRoom({chatId:room,token:0,opt:0}),'CHATONROOM');
+  const list=memberList(body);
+  if(!Array.isArray(list)||!list.length||body.hasMore===true||String(body.nextToken??body.memberToken??body.token??0)!=='0')throw Error('CHATONROOM roster unavailable or incomplete');
+  for(const m of list)add(m);
+ }
+ const missing=[...ids].filter(u=>{const m=readMember(members.get(u));return !m||!m.name||m.profileType===null||m.profileId===null;});
+ for(let i=0;i<missing.length;i+=100){
+  check();const batch=missing.slice(i,i+100),wanted=new Set(batch);
+  const body=bodyOf(await carriage.member(room,batch),'MEMBER');
+  const list=memberList(body);
+  if(!Array.isArray(list))throw Error('MEMBER profiles missing');
+  for(const m of list){const u=readMember(m)?.id;if(wanted.has(u))add(m);}
+  if(i+100<missing.length)await delay(250);
+ }
+ check();
+ const result=[...members.values()];
+ if(!result.length||!result.some(m=>readMember(m)?.name))throw Error('profile roster has no usable names');
+ // Only a complete roster may replace the watch baseline.
+ if(result.length!==ids.size)throw Error('profile roster incomplete');
+ client._cacheMembers?.(room,result);
+ return result;
+}
+
 function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>true,ready=()=>true,listRooms,fetchRoster,lookupLinks=async()=>new Map(),onProfileObserved=()=>{},send,audit,onPersist=()=>{},now=Date.now,logger=console,intervalMs=3000,roomIntervalMs=3000}={}){
  const file=dir?path.join(dir,'profile-watch-settings.json'):null,settings=new Map(),baseline=new Map(),due=new Map(),versions=new Map();
- let busy=false,timer=null,joined=null,roomsAt=0,generation=0;
+ let busy=false,timer=null,joined=null,roomsAt=0,generation=0,baselineBot='',pausedAt=null;
  if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data))if(id(r)&&(s?.nick===true||s?.profile===true))settings.set(r,{nick:s.nick===true,profile:s.profile===true});}catch(e){if(e.code!=='ENOENT')throw e;}}
  const get=r=>settings.get(r)||{nick:false,profile:false};
  function set(r,kind,on){
@@ -35,11 +97,13 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
   }});
   core.register({name:'감지설정',section:'MANAGEMENT',description:'닉네임·프로필 감지 설정 확인',execute:e=>format('ADMIN','닉네임 변경 감지 : '+(get(e.roomId).nick?'ON':'OFF')+'\n프로필 변경 감지 : '+(get(e.roomId).profile?'ON':'OFF'))});
  }
- function reset(){generation++;baseline.clear();due.clear();joined=null;roomsAt=0;}
+ function reset(){generation++;baseline.clear();due.clear();joined=null;roomsAt=0;baselineBot='';pausedAt=null;}
+ function pause(){generation++;due.clear();joined=null;roomsAt=0;pausedAt??=now();}
  async function tick(){
   if(busy||!ready()||![...settings.keys()].some(isEnabled))return;busy=true;
   const gen=generation;
   try{
+   const currentBot=id(botId());if(baselineBot&&baselineBot!==currentBot||pausedAt!==null&&now()-pausedAt>300000)baseline.clear();baselineBot=currentBot;pausedAt=null;
    const at=now();
    if(!joined||at-roomsAt>=3000){
     const list=await listRooms();if(gen!==generation||!ready())return;
@@ -75,6 +139,8 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
      for(const key of ['profileType','profileId'])if(m[key]===null)m[key]=old[key];
     }
     baseline.set(room,latest);
+    // Large room scans are paced by completion, not the start time.
+    if(latest.size>=1000)due.set(room,now()+Math.max(roomIntervalMs,10000));
     // Resolve only profile IDs involved in changes; never use the current user's
     // link as a substitute for their old profile's URL.
     const selected=profileChanges.slice(0,20),ids=[...new Set(selected.flatMap(c=>[c.old.profileId,c.current.profileId]).filter(Boolean))];
@@ -98,13 +164,13 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
      await send(room,fold(summary,n.body),{mentions:[{userId:n.target.id,at:[1],len:name.length}]});
     }
     if(profileChanges.length>selected.length&&enabled())await send(room,'추가 프로필 변경 '+(profileChanges.length-selected.length)+'건 (이번 검사 알림 한도 초과)');
-   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[BOT] profile watch room failed',e?.name||'Error');}
+   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[BOT] profile watch room failed',JSON.stringify({room,reason:/^(?:MEMLIST|MEMBER|CHATONROOM|profile roster|invalid roster)[\w\s-]*$/.test(String(e?.message||''))?e.message:e?.name||'Error'}));}
    }
   }catch(e){joined=null;logger.error('[BOT] profile watch failed',e?.name||'Error');}finally{busy=false;}
  }
  function start(){if(!timer){timer=setInterval(()=>void tick(),intervalMs);timer.unref?.();}}
  function stop(){if(timer)clearInterval(timer);timer=null;reset();}
  function resetRoom(r){versions.set(r,(versions.get(r)||0)+1);baseline.delete(r);due.delete(r);}
- return {register,tick,start,stop,reset,resetRoom,setAll:(r,on)=>set(r,'all',on)};
+ return {register,tick,start,stop,reset,pause,resetRoom,setAll:(r,on)=>set(r,'all',on)};
 }
-module.exports={createProfileWatch,readMember};
+module.exports={createProfileWatch,readMember,fetchProfileRoster};
