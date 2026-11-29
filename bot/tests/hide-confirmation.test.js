@@ -58,7 +58,7 @@ test('manual hide push logs shape only, not message or identifiers',()=>{
  const c=createHideConfirmation({request:async()=>({status:0}),logger:{info:(...args)=>entries.push(args)}});
  assert.equal(c.observePush({method:'SYNCREWR',body:{chatId:'123456789',chatLog:{message:'{"hidden":true,"logId":987654321,"text":"private text"}'}}}),false);
  assert.equal(entries.length,1);
- assert.equal(entries[0][0],'[DUKE HIDE PUSH]');
+ assert.equal(entries[0][0],'[BOT HIDE PUSH]');
  assert.deepEqual(JSON.parse(entries[0][1]),{method:'SYNCREWR',explicit:true,hasTarget:true,hasRecords:false,matched:false});
  assert.doesNotMatch(JSON.stringify(entries),/123456789|987654321|private text/);
 });

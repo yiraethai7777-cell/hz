@@ -63,7 +63,7 @@ test('live user chats take priority over failing history and skip bot messages',
 
 test('manual hide restores bounded identifier-only index after restart and fetches exact target',async()=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-hide-index-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-hide-index-'));
  const sent=[],hidden=[],persist=[];
  const event=(n,user,text)=>({roomId:'1',userId:user,text,msg:{room:{id:'1',isOpenChat:true},sender:{id:user,type:2},message:{logId:log(n).logId,type:1,text}}});
  const make=()=>{const core=createCore({send:async(r,t)=>sent.push(t)});const mod=createChatHide({dir,onPersist:k=>persist.push(k),canManage:()=>true,botId:()=> '10',fetchMessage:async(r,l)=>{assert.equal(r,'1');assert.equal(l,log(2).logId);return event(2,'40','private text').msg;},loadHistory:async()=>{throw Error('unavailable')},hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0}}});mod.register(core);return {core,mod};};

@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createManagementLog}=require('../manage/audit-log'),{createReplyModeration}=require('../manage/reply-moderation'),{createMembership}=require('../manage/membership'),{createCore}=require('../core');
 test('room scoped latest 15, persisted across restart and folded',()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-audit-'));try{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-audit-'));try{
   let at=1700000000000;const options={dir,now:()=>++at};let audit=createManagementLog(options);
   for(let i=1;i<=17;i++)assert.equal(audit.record({roomId:'1000',actorId:'2000',actorName:'관리자',targetId:'3000',targetName:'회원'+i,command:'-벤',result:'강퇴 요청 성공'}),true);
   audit.record({roomId:'2000',actorId:'2000',targetName:'별도 채팅방',command:'-입장알림 on',result:'ON'});

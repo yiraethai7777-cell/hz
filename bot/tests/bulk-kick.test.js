@@ -9,7 +9,7 @@ function fixture(){
  const execute=(userId,role,args=['10'],senderId=userId)=>command.execute({userId,roomId:'2000',msg:{room:{isOpenChat:true},sender:{id:senderId,type:role}},args});
  return {execute,calls,records,loads:()=>loads,command};
 }
-test('DUKE bulk kick is bot-only, rejects spoofed sender and invalid codes',async()=>{
+test('BOT bulk kick is bot-only, rejects spoofed sender and invalid codes',async()=>{
  const x=fixture();
  assert.equal(x.command.section,'BOT');
  assert.equal(x.command.hidden,true);
@@ -19,7 +19,7 @@ test('DUKE bulk kick is bot-only, rejects spoofed sender and invalid codes',asyn
  assert.equal(x.loads(),0);
  assert.equal(x.calls.length,0);
 });
-test('DUKE delegates to Manager implementation with fixed code and protected staff',async()=>{
+test('BOT delegates to Manager implementation with fixed code and protected staff',async()=>{
  const x=fixture();
  assert.match(await x.execute('1001',1),/성공 : 13명/);
  assert.deepEqual(x.calls.map(c=>c[1]).sort(),Array.from({length:13},(_,i)=>String(1100+i)));

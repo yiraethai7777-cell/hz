@@ -20,12 +20,12 @@ test('chat rankings use shared room counts, top ten, folded pages, own rank and 
 
 test('bot successful outgoing messages and echoes count once',()=>{
  const a=createActivity({botId:()=> '9000'}),room={id:'1000',isOpenChat:true};
- a.sent(room,{status:0,body:{logId:'5000'}},'듀크봇');
- a.chat({room,message:{type:1,logId:'5000'},sender:{name:'듀크봇'}},{roomId:'1000',userId:'9000'});
- a.sent(room,{complete:{status:0,chatLog:{logId:'5001'}}},'듀크봇');
- a.sent(room,{status:-1,body:{logId:'5002'}},'듀크봇');
- a.sent({id:'2000',isOpenChat:false},{status:0,body:{logId:'5003'}},'듀크봇');
+ a.sent(room,{status:0,body:{logId:'5000'}},'봇');
+ a.chat({room,message:{type:1,logId:'5000'},sender:{name:'봇'}},{roomId:'1000',userId:'9000'});
+ a.sent(room,{complete:{status:0,chatLog:{logId:'5001'}}},'봇');
+ a.sent(room,{status:-1,body:{logId:'5002'}},'봇');
+ a.sent({id:'2000',isOpenChat:false},{status:0,body:{logId:'5003'}},'봇');
  assert.equal(a.get('1000','9000').chats,2);
- assert.equal(a.list('1000')[0].name,'듀크봇');
+ assert.equal(a.list('1000')[0].name,'봇');
  assert.equal(a.list('2000').length,0);a.close();
 });

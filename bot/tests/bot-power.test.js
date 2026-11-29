@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createCore}=require('../core'),{createBotPower}=require('../manage/bot-power');
 test('power is room scoped, bot only, persisted, defaults on, ordinary users silent while off',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-power-')),out=[],changes=[],dirty=[],send=async(r,t)=>out.push(t);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-power-')),out=[],changes=[],dirty=[],send=async(r,t)=>out.push(t);
  try{
   const opts={dir,botId:()=> '9000',onChange:(...a)=>changes.push(a),onPersist:k=>dirty.push(k)};
   let p=createBotPower(opts),core=createCore({send,canHandle:p.canHandle});p.register(core);

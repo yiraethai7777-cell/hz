@@ -46,7 +46,7 @@ test('room link filter is opt-in, ignores owners cohosts bot and designated admi
 });
 test('link setting survives recreation and stays room scoped',async()=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-hide-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-hide-'));
  try{const a=fixture(dir);await a.cmd('1','20','101','-홍금 on');assert(a.persist.includes('link-filter-settings.json'));assert(a.persist.includes('hide-index/1.json'));const b=fixture(dir);await b.observe('1','40','102','https://example.com');await b.observe('2','40','103','https://example.com');assert.deepEqual(b.hidden,[['1','102']]);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -109,7 +109,7 @@ test('queued batch stops dispatching if management is disabled',async()=>{
 
 test('promotion exemptions are room scoped, persisted, revocable, and only bypass automatic hiding',async()=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-promotion-'));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-promotion-'));
  const setup=()=>{
   const sent=[],hidden=[],lookups=[],core=createCore({send:async(r,t)=>sent.push(t)});
   const mod=createChatHide({dir,canManage:e=>e.userId==='1000',botId:()=> '1000',getRole:async(r,u)=>{lookups.push(u);return 2;},hide:async(r,m)=>{hidden.push([r,m.message.logId]);return {status:0,verified:true};}});

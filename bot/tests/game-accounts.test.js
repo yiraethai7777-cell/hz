@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createCore}=require('../core'),{createGameAccounts}=require('../game/accounts');
 test('game enrollment is room scoped, persistent, exact ID, duplicate safe and open chat only',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-game-')),out=[],dirty=[],send=async(r,t)=>out.push(t);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-game-')),out=[],dirty=[],send=async(r,t)=>out.push(t);
  try{
   const opts={dir,botId:()=> '9000',now:()=>1700000000000,onPersist:k=>dirty.push(k)};
   let g=createGameAccounts(opts),core=createCore({send});g.register(core);
@@ -22,7 +22,7 @@ test('game enrollment is room scoped, persistent, exact ID, duplicate safe and o
 });
 
 test('wallet, room ranking and atomic transfer with replay protection, validation, reply and restart',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-coins-')),out=[],send=async(r,t)=>out.push(t);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-coins-')),out=[],send=async(r,t)=>out.push(t);
  try{
   const opts={dir,getName:(r,u)=>u==='3000'?'보낸사람':u==='4000'?'받는사람':'다른회원',fetchMessage:async(r,l)=>({room:{id:r},message:{logId:l,type:1},sender:{id:'4000',name:'받는사람'}})};
   let g=createGameAccounts(opts),core=createCore({send});g.register(core);
@@ -49,7 +49,7 @@ test('wallet, room ranking and atomic transfer with replay protection, validatio
 });
 
 test('bot-only coin adjustments and expandable inventory with exact durable balances',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-admin-coins-')),out=[],send=async(r,t)=>out.push(t);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-admin-coins-')),out=[],send=async(r,t)=>out.push(t);
  try{
   const opts={dir,botId:()=> '9000',getName:(r,u)=>u==='3000'?'회원':'봇',fetchMessage:async(r,l)=>({room:{id:r},message:{logId:l,type:1},sender:{id:'3000',name:'회원'}})};
   let g=createGameAccounts(opts),core=createCore({send});g.register(core);let log=10000;

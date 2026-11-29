@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createActivity}=require('../manage/activity'),{tableFor}=require('../database');
 test('activity: scoped chat dedup, join and rejoin, moderation counters, persistence',()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-activity-')),keys=[];let a;
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-activity-')),keys=[];let a;
  try{
   const opts={dir,onPersist:k=>keys.push(k),botId:()=> '9000',now:()=>1234567890};
   a=createActivity(opts);
@@ -13,6 +13,6 @@ test('activity: scoped chat dedup, join and rejoin, moderation counters, persist
   a.moderation('1000','3000','kick');a.moderation('1000','3000','release');
   assert.deepEqual(a.get('1000','3000'),{lastJoin:1234567890,rejoins:1,chats:2,kicks:1,releases:1,presence:'in'});
   assert.equal(a.get('2000','3000').chats,0);a.close();a=createActivity(opts);assert.equal(a.get('1000','3000').chats,2);
-  assert.equal(tableFor(keys[0]),'duke_activity');
+  assert.equal(tableFor(keys[0]),'bot_activity');
  }finally{a?.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
