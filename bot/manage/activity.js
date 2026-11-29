@@ -13,7 +13,7 @@ function createActivity({dir,onPersist=()=>{},allowedRooms=null,botId=()=>'',now
  function permitted(r,u){return !!(id(r)&&id(u)&&(!allowedRooms||allowedRooms.has(r)));}
  function update(r,u,fn){
   if(!permitted(r,u))return;
-  try{const s=getRoom(r),row=s.users[u]||empty();if(fn(row)===false)return;s.users[u]=row;if(folder)dirty.add(r);}catch(e){logger.error('[DUKE] activity update failed',e?.name||'Error');}
+  try{const s=getRoom(r),row=s.users[u]||empty();if(fn(row)===false)return;s.users[u]=row;if(folder)dirty.add(r);}catch(e){logger.error('[BOT] activity update failed',e?.name||'Error');}
  }
  function duplicate(key){if(!key)return false;if(seen.has(key))return true;seen.set(key,true);if(seen.size>10000)seen.delete(seen.keys().next().value);return false;}
  function chat(msg,e){
@@ -28,7 +28,7 @@ function createActivity({dir,onPersist=()=>{},allowedRooms=null,botId=()=>'',now
   if(result.status!=null&&Number(result.status)!==0||result.complete?.status!=null&&Number(result.complete.status)!==0)return;
   const log=id(result.body?.logId??result.body?.chatLog?.logId??result.body?.chatlog?.logId??result.logId??result.chatLog?.logId??result.complete?.chatLog?.logId??result.complete?.chatlog?.logId);
   if(!log)return;
-  chat({room,message:{type:1,logId:log},sender:{name:name||'듀크봇'}},{roomId:r,userId:u});
+  chat({room,message:{type:1,logId:log},sender:{name:name||'봇'}},{roomId:r,userId:u});
  }
  function member(kind,event){
   const r=id(event?.room?.id??event?.chatId);
@@ -46,7 +46,7 @@ function createActivity({dir,onPersist=()=>{},allowedRooms=null,botId=()=>'',now
  function moderation(r,u,kind){if(u===id(botId())||!['kick','release'].includes(kind))return;update(r,u,row=>{if(kind==='kick')row.kicks++;else row.releases++;});}
  function flush(){
   if(!folder)return;
-  for(const r of dirty){try{const file=path.join(folder,r+'.json'),tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(rooms.get(r)),{mode:0o600});fs.renameSync(tmp,file);onPersist('activity/'+r+'.json');dirty.delete(r);}catch(e){logger.error('[DUKE] activity flush failed',e?.name||'Error');}}
+  for(const r of dirty){try{const file=path.join(folder,r+'.json'),tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(rooms.get(r)),{mode:0o600});fs.renameSync(tmp,file);onPersist('activity/'+r+'.json');dirty.delete(r);}catch(e){logger.error('[BOT] activity flush failed',e?.name||'Error');}}
   while(rooms.size>128){const r=[...rooms.keys()].find(k=>!dirty.has(k));if(!r)break;rooms.delete(r);}
  }
  const timer=folder?setInterval(flush,intervalMs):null;timer?.unref();

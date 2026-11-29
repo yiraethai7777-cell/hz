@@ -37,18 +37,18 @@ function createQuiz({dir,send,botId=()=>'',getName=()=>'',rewardQuiz=()=>({statu
  function reset(){for(const r of active.keys())cancel(r);}
  function logTiming(kind,receiveAt,at,ackAt){
   const prev=timing.get(kind)??-Infinity;if(now()-prev<30000)return;timing.set(kind,now());
-  logger.log?.('[DUKE QUIZ TIMING]',JSON.stringify({kind,recognitionMs:Math.max(0,Math.round((at-receiveAt)*1000)/1000),sendAckMs:Math.max(0,Math.round(ackAt-at)),totalMs:Math.max(0,Math.round(ackAt-receiveAt))}));
+  logger.log?.('[BOT QUIZ TIMING]',JSON.stringify({kind,recognitionMs:Math.max(0,Math.round((at-receiveAt)*1000)/1000),sendAckMs:Math.max(0,Math.round(ackAt-at)),totalMs:Math.max(0,Math.round(ackAt-receiveAt))}));
  }
  function announce(r,st,e){
   if(active.get(r)!==st||!eligible(e))return false;
   cancel(r); // Synchronous first-answer claim BEFORE any network await.
   const at=clock(),name=clean(e.msg?.sender?.name||getName(r,e.userId))||'이름 미확인';
   let result;
-  try{result=rewardQuiz(r,e.userId,st.q.id,logId(e.msg),name);}catch(err){logger.error('[DUKE] quiz reward failed',err?.name||'Error');result={status:'failed'};}
+  try{result=rewardQuiz(r,e.userId,st.q.id,logId(e.msg),name);}catch(err){logger.error('[BOT] quiz reward failed',err?.name||'Error');result={status:'failed'};}
   const body='@'+name+'님이 정답을 맞췄습니다!\n정답 : '+st.q.answers[0]+'\n'+(result?.status==='paid'?'+1000코인':result?.status==='unregistered'?'게임 가입 후 코인 보상을 받을 수 있습니다.':result?.status==='duplicate'?'이미 지급된 퀴즈 보상입니다.':'코인 보상 지급에 실패했습니다.');
   const options={mentions:[{userId:e.userId,at:[1],len:name.length}]};
   const sendAt=clock();
-  void Promise.resolve().then(()=>send(r,body,options)).then(()=>logTiming('answer',e.receivedAt??at,sendAt,clock())).catch(err=>logger.error('[DUKE] quiz answer send failed',err?.name||'Error'));
+  void Promise.resolve().then(()=>send(r,body,options)).then(()=>logTiming('answer',e.receivedAt??at,sendAt,clock())).catch(err=>logger.error('[BOT] quiz answer send failed',err?.name||'Error'));
   return true;
  }
  function answer(e){
@@ -86,11 +86,11 @@ function createQuiz({dir,send,botId=()=>'',getName=()=>'',rewardQuiz=()=>({statu
    logTiming('question',receiveAt,st.startedAt,st.ackAt);
    if(st.log){const candidate=st.candidates.find(x=>BigInt(x.log)>BigInt(st.log));if(candidate&&announce(r,st,candidate.e))return null;}
    st.candidates=[];
-   st.hintTimer=delay(()=>{if(active.get(r)!==st||!isEnabled(r)||now()>=st.expiresAt)return;void Promise.resolve().then(()=>{if(active.get(r)===st&&isEnabled(r)&&now()<st.expiresAt)return send(r,'힌트 : '+q.hint);}).catch(err=>logger.error('[DUKE] quiz hint send failed',err?.name||'Error'));},HINT_AT);
+   st.hintTimer=delay(()=>{if(active.get(r)!==st||!isEnabled(r)||now()>=st.expiresAt)return;void Promise.resolve().then(()=>{if(active.get(r)===st&&isEnabled(r)&&now()<st.expiresAt)return send(r,'힌트 : '+q.hint);}).catch(err=>logger.error('[BOT] quiz hint send failed',err?.name||'Error'));},HINT_AT);
    st.hintTimer?.unref?.();
-   st.timer=delay(()=>{if(active.get(r)!==st)return;cancel(r);if(isEnabled(r))void Promise.resolve().then(()=>send(r,'시간 초과! 정답 : '+q.answers[0])).catch(err=>logger.error('[DUKE] quiz timeout send failed',err?.name||'Error'));},TIMEOUT);
+   st.timer=delay(()=>{if(active.get(r)!==st)return;cancel(r);if(isEnabled(r))void Promise.resolve().then(()=>send(r,'시간 초과! 정답 : '+q.answers[0])).catch(err=>logger.error('[BOT] quiz timeout send failed',err?.name||'Error'));},TIMEOUT);
    st.timer?.unref?.();
-  }catch(err){if(active.get(r)===st)cancel(r);logger.error('[DUKE] quiz question send failed',err?.name||'Error');}
+  }catch(err){if(active.get(r)===st)cancel(r);logger.error('[BOT] quiz question send failed',err?.name||'Error');}
   return null;
  }
  function register(core){core.register({name:'퀴즈',section:'GAME',description:'퀴즈 출제 (쉬움/보통/어려움, 생략 시 랜덤, 정답만 채팅, 방별 쿨타임, 15초 힌트, 60초 제한, 가입자 정답 보상 1,000코인)',execute:start});}

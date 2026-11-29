@@ -32,7 +32,7 @@ function createDeleteWatch({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>'
  if(editFile){try{for(const r of JSON.parse(fs.readFileSync(editFile,'utf8')))if(id(r))editEnabled.add(r);}catch(e){if(e.code!=='ENOENT')throw e;}}
  const permitted=r=>isEnabled(r)&&(!allowedRooms||allowedRooms.has(r)),active=r=>enabled.has(r)&&permitted(r),editing=r=>editEnabled.has(r)&&permitted(r);
  function prune(){for(const m of [cache,notices,seen,cooldown]){for(const [k,v] of m)if(now()-v.at>=ttl)m.delete(k);while(m.size>cap)m.delete(m.keys().next().value);}}
- let lastDiagnostic=-Infinity;function diagnostic(reason,packet){if(now()-lastDiagnostic<1000)return;lastDiagnostic=now();const body=packet?.body??{};logger.log?.('[DUKE REWRITE]',JSON.stringify({reason,method:packet?.method,fields:Object.keys(body).slice(0,25),nestedFields:Object.keys(body.chatLog??body.chatlog??body.rewrite??{}).slice(0,25),modifiedFields:Object.keys(body.modifiedChatLog??{}).slice(0,25)}));}
+ let lastDiagnostic=-Infinity;function diagnostic(reason,packet){if(now()-lastDiagnostic<1000)return;lastDiagnostic=now();const body=packet?.body??{};logger.log?.('[BOT REWRITE]',JSON.stringify({reason,method:packet?.method,fields:Object.keys(body).slice(0,25),nestedFields:Object.keys(body.chatLog??body.chatlog??body.rewrite??{}).slice(0,25),modifiedFields:Object.keys(body.modifiedChatLog??{}).slice(0,25)}));}
  const timer=setInterval(prune,30000);timer.unref?.();
  function set(r,on,kind='delete'){const target=kind==='edit'?editEnabled:enabled,store=kind==='edit'?editFile:file;const next=new Set(target);if(on)next.add(r);else next.delete(r);
   if(store){const tmp=store+'.tmp';fs.writeFileSync(tmp,JSON.stringify([...next]),{mode:0o600});fs.renameSync(tmp,store);onPersist(kind==='edit'?'edit-watch-settings.json':'delete-watch-settings.json');}
@@ -48,7 +48,7 @@ function createDeleteWatch({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>'
   const r=id(e.roomId),u=id(e.userId),log=id(msg?.message?.logId??msg?.logId),type=Number(msg?.message?.type??msg?.type);
   if(!r||!u||u===id(botId())||!log||(!active(r)&&!editing(r))||msg?.room?.isOpenChat!==true||![1,26].includes(type)||typeof e.text!=='string'||!e.text.trim())return;
   prune();const key=r+':'+log,old=cache.get(key);if(seen.has(key))return true;
-  if(old){if(old.uid===u&&old.text!==[...e.text].slice(0,1000).join(''))void onRewrite({method:'SYNCREWR',body:{chatId:r,logId:log,authorId:u,msg:e.text,type}}).catch(err=>logger.error('[DUKE] rewrite observation failed',err?.name||'Error'));return true;}
+  if(old){if(old.uid===u&&old.text!==[...e.text].slice(0,1000).join(''))void onRewrite({method:'SYNCREWR',body:{chatId:r,logId:log,authorId:u,msg:e.text,type}}).catch(err=>logger.error('[BOT] rewrite observation failed',err?.name||'Error'));return true;}
   cache.set(key,{at:now(),uid:u,name:safe(msg?.sender?.name),text:[...e.text].slice(0,1000).join(''),type});prune();
  }
  async function onDelete(event){
@@ -65,7 +65,7 @@ function createDeleteWatch({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>'
   seen.set(key,{at:now()});cache.delete(key);
   const summary='@'+name+'님이 메세지를 삭제하셨습니다.';
   const body=fold(summary,'[ 삭제 정보 ]\n닉네임 : '+name+'\n삭제 시각 : '+new Date(now()).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'\n내용 확인 : 이 알림에 답장으로 l (관리자 전용, 10분 이내)');
-  try{const res=await send(r,body,{mentions:[{userId:u,at:[1],len:name.length}]});const notice=id(res?.body?.logId??res?.logId);if(notice&&active(r))notices.set(r+':'+notice,{at:now(),item});prune();}catch(e){logger.error('[DUKE] delete notice failed',e?.name||'Error');}
+  try{const res=await send(r,body,{mentions:[{userId:u,at:[1],len:name.length}]});const notice=id(res?.body?.logId??res?.logId);if(notice&&active(r))notices.set(r+':'+notice,{at:now(),item});prune();}catch(e){logger.error('[BOT] delete notice failed',e?.name||'Error');}
  }
  async function onRewrite(packet){
   if(!['SYNCREWR','SYNCMODMSG'].includes(packet?.method))return false;
@@ -81,7 +81,7 @@ function createDeleteWatch({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>'
   if(!editing(e.room))return true;
   const name=old.name||'이름 확인 불가',summary='@'+name+'님이 메세지를 수정하셨습니다.';
   const body=fold(summary,'[ 수정 정보 ]\n닉네임 : '+name+'\n수정 시각 : '+new Date(now()).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+'\n내용 확인 : 이 알림에 답장으로 l (관리자 전용, 10분 이내)');
-  try{const res=await send(e.room,body,{mentions:[{userId:old.uid,at:[1],len:name.length}]});const notice=id(res?.body?.logId??res?.logId);if(notice&&editing(e.room))notices.set(e.room+':'+notice,{at:now(),kind:'edit',item:old,after});prune();}catch(err){logger.error('[DUKE] edit notice failed',err?.name||'Error');}
+  try{const res=await send(e.room,body,{mentions:[{userId:old.uid,at:[1],len:name.length}]});const notice=id(res?.body?.logId??res?.logId);if(notice&&editing(e.room))notices.set(e.room+':'+notice,{at:now(),kind:'edit',item:old,after});prune();}catch(err){logger.error('[BOT] edit notice failed',err?.name||'Error');}
   return true;
  }
  async function handle(msg,e){
@@ -98,12 +98,12 @@ function createDeleteWatch({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>'
    const isEdit=n.kind==='edit',end=isEdit?'수정 메세지 확인 종료':'삭제 메세지 확인 종료';
    const res=await send(r,isEdit?'[ 메세지 수정 확인 ]\n\n수정 전 : '+text+'\n수정 후 : '+n.after.replace(/[\u0000-\u0006]/g,''):'[ 삭제 메세지 확인 ]\n'+text);
    const log=id(res?.body?.logId??res?.logId);
-   if(!log){logger.error('[DUKE] delete view missing log ID; edit unavailable');pending.delete(r);return true;}
+   if(!log){logger.error('[BOT] delete view missing log ID; edit unavailable');pending.delete(r);return true;}
    delay(async()=>{try{
     const result=await edit(r,log,end);if(result?.status!==0)throw Error('edit unverified');
-   }catch(e){logger.error('[DUKE] delete view edit failed',e?.name||'Error');if(remove)try{await remove(r,log);}catch{logger.error('[DUKE] delete view cleanup failed');}}
+   }catch(e){logger.error('[BOT] delete view edit failed',e?.name||'Error');if(remove)try{await remove(r,log);}catch{logger.error('[BOT] delete view cleanup failed');}}
    finally{pending.delete(r);}},10000);
-  }catch(e){pending.delete(r);logger.error('[DUKE] delete view send failed',e?.name||'Error');}
+  }catch(e){pending.delete(r);logger.error('[BOT] delete view send failed',e?.name||'Error');}
   return true;
  }
  function resetRoom(r){for(const map of [cache,notices,seen,cooldown])for(const key of map.keys())if(key===r||key.startsWith(r+':'))map.delete(key);}

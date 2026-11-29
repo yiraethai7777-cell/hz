@@ -39,12 +39,12 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
  function persist(r,list){
   if(!journal)return;
   try{const file=path.join(journal,r+'.json'),tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(list.map(({log,user,at,hidden,verifiedHidden})=>({log,user,at,hidden,verifiedHidden}))),{mode:0o600});fs.renameSync(tmp,file);onPersist('hide-index/'+r+'.json');}
-  catch(err){logger.warn?.('[DUKE HIDE INDEX]',err?.code||err?.name||'Error');}
+  catch(err){logger.warn?.('[BOT HIDE INDEX]',err?.code||err?.name||'Error');}
  }
  const excluded=()=>new Set([botId(),...otherBotIds].map(id).filter(Boolean));
  const permitted=r=>!!r&&isEnabled(r)&&(!allowedRooms||allowedRooms.has(r));
  function set(r,on){const next=new Set(enabled);if(on)next.add(r);else next.delete(r);if(file){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify([...next]),{mode:0o600});fs.renameSync(tmp,file);onPersist('link-filter-settings.json');}enabled.clear();for(const room of next)enabled.add(room);}
- function rows(r){let list=recent.get(r);if(!list){list=[];if(journal)try{const data=JSON.parse(fs.readFileSync(path.join(journal,r+'.json'),'utf8'));if(Array.isArray(data))list=data.filter(x=>id(x?.log)&&id(x?.user)).slice(-MAX-5).map(x=>({log:id(x.log),user:id(x.user),at:Number(x.at)||0,hidden:x.hidden===true&&x.verifiedHidden===true,verifiedHidden:x.verifiedHidden===true,msg:{room:{id:r,isOpenChat:true}},restored:true}));}catch(err){if(err.code!=='ENOENT')logger.warn?.('[DUKE HIDE INDEX]',err?.code||err?.name||'Error');}}
+ function rows(r){let list=recent.get(r);if(!list){list=[];if(journal)try{const data=JSON.parse(fs.readFileSync(path.join(journal,r+'.json'),'utf8'));if(Array.isArray(data))list=data.filter(x=>id(x?.log)&&id(x?.user)).slice(-MAX-5).map(x=>({log:id(x.log),user:id(x.user),at:Number(x.at)||0,hidden:x.hidden===true&&x.verifiedHidden===true,verifiedHidden:x.verifiedHidden===true,msg:{room:{id:r,isOpenChat:true}},restored:true}));}catch(err){if(err.code!=='ENOENT')logger.warn?.('[BOT HIDE INDEX]',err?.code||err?.name||'Error');}}
   recent.delete(r);recent.set(r,list);while(recent.size>ROOM_CAP)recent.delete(recent.keys().next().value);return list;}
  function remember(r,msg,e){
   const log=id(msg?.message?.logId??msg?.logId),user=id(e.userId),type=Number(msg?.message?.type??msg?.type);
@@ -62,7 +62,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
   pending.add(key);const started=generation;
   const allowed=()=>started===generation&&permitted(r)&&authorized();
   try{return await schedule(async()=>{if(!allowed())return false;let msg=item.msg;if(item.restored){if(typeof fetchMessage!=='function')return false;msg=await fetchMessage(r,item.log);if(id(msg?.room?.id)!==r||id(msg?.message?.logId??msg?.logId)!==item.log||id(msg?.sender?.id)!==item.user||msg?.room?.isOpenChat!==true)return false;}if(!allowed())return false;const res=await hide(r,msg);if(res?.status!==0||res?.verified===false||res?.body?.status!=null&&Number(res.body.status)!==0||res?.success===false||res?.ok===false)return false;item.hidden=true;item.verifiedHidden=res.verified===true;const stored=rows(r).find(x=>x.log===item.log);if(stored){stored.hidden=true;stored.verifiedHidden=item.verifiedHidden;persist(r,rows(r));}return true;});}
-  catch(err){logger.warn?.('[DUKE HIDE]',err?.name||'Error');return false;}finally{pending.delete(key);}
+  catch(err){logger.warn?.('[BOT HIDE]',err?.name||'Error');return false;}finally{pending.delete(key);}
  }
  function record(r,e,command,result,target){audit?.record({roomId:r,actorId:id(e.userId),actorName:e.msg?.sender?.name,targetId:target?.user,targetName:target?.msg?.sender?.name||'현재 채팅방',command,result});}
  async function observe(msg,e){
@@ -76,7 +76,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
   // A current membership lookup is required. Unknown roles are never hidden.
   let role;try{role=await getRole(r,item.user);}catch{return false;}
   if(role!==2||!permitted(r)||!enabled.has(r)||item.user===id(botId())||exempt(r,item.user)||listAdmins(r).includes(item.user))return false;
-  if(await apply(r,item,()=>enabled.has(r)&&!excluded().has(item.user)&&!exempt(r,item.user)&&!listAdmins(r).includes(item.user))){record(r,{userId:bot,msg:{sender:{name:'듀크봇'}}},'-홍금','링크 가리기',item);return true;}
+  if(await apply(r,item,()=>enabled.has(r)&&!excluded().has(item.user)&&!exempt(r,item.user)&&!listAdmins(r).includes(item.user))){record(r,{userId:bot,msg:{sender:{name:'봇'}}},'-홍금','링크 가리기',item);return true;}
   return false;
  }
  async function hideReply(r,e,anchor){
@@ -138,7 +138,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    // only when the bot has not seen enough messages (e.g. after reconnect).
    if(live.length<n&&loadHistory){
     try{selected=await loadHistory(r,anchor,n,{excludedUsers:[...bots]});}
-    catch(err){logger.warn?.('[DUKE HIDE HISTORY]',err?.code||err?.name||'Error');return format('ADMIN','확인된 이전 채팅이 '+live.length+'개뿐입니다. 채팅 기록을 불러오지 못했습니다.');}
+    catch(err){logger.warn?.('[BOT HIDE HISTORY]',err?.code||err?.name||'Error');return format('ADMIN','확인된 이전 채팅이 '+live.length+'개뿐입니다. 채팅 기록을 불러오지 못했습니다.');}
    }
    if(!Array.isArray(selected)||selected.length>n||selected.some(x=>!id(x.user)||bots.has(id(x.user))||!id(x.log)||BigInt(x.log)>=BigInt(anchor)||id(x.msg?.room?.id)!==r)||new Set(selected.map(x=>x.log)).size!==selected.length)return format('ADMIN','이전 채팅 기록을 확인하지 못했습니다.');
    const known=new Map(rows(r).map(x=>[x.log,x]));

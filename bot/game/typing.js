@@ -27,7 +27,7 @@ function createTyping({send,canHandle=()=>true,isEnabled=()=>true,getCooldown=()
   cancel(r);
   const elapsed=at-s.startAt,keys=e.text.normalize('NFC')===s.item.text?s.item.keys:s.item.shortKeys,speed=Math.round(keys*60000/elapsed),name=clean(e.msg?.sender?.name||getName(r,e.userId))||'이름 미확인';
   const body=format('TYPING',name+'님 타자 성공!\n\n타수 : '+speed.toLocaleString('ko-KR')+'타/분\n정확도 : 100%\n소요 시간 : '+(elapsed/1000).toFixed(3)+'초\n난이도 : '+s.level);
-  const handledAt=clock();void Promise.resolve().then(()=>send(r,body)).then(()=>logger.log?.('[DUKE TYPING TIMING]',JSON.stringify({recognitionMs:Math.max(0,Math.round((handledAt-at)*1000)/1000),elapsedMs:Math.round(elapsed)}))).catch(err=>logger.error('[DUKE] typing result send failed',err?.name||'Error'));
+  const handledAt=clock();void Promise.resolve().then(()=>send(r,body)).then(()=>logger.log?.('[BOT TYPING TIMING]',JSON.stringify({recognitionMs:Math.max(0,Math.round((handledAt-at)*1000)/1000),elapsedMs:Math.round(elapsed)}))).catch(err=>logger.error('[BOT] typing result send failed',err?.name||'Error'));
   return true;
  }
  function answer(e){
@@ -59,8 +59,8 @@ function createTyping({send,canHandle=()=>true,isEnabled=()=>true,getCooldown=()
    // Do not score a message received before acknowledged prompt delivery.
    // Very early input can be tried again; avoids zero/negative elapsed times.
    s.candidates=[];
-   s.timer=delay(()=>{if(active.get(r)!==s)return;cancel(r);if(isEnabled(r))void Promise.resolve().then(()=>send(r,'타자게임 시간이 초과되었습니다.')).catch(err=>logger.error('[DUKE] typing timeout failed',err?.name||'Error'));},TIMEOUT);s.timer?.unref?.();
-  }catch(err){if(active.get(r)===s)cancel(r);logger.error('[DUKE] typing question failed',err?.name||'Error');}
+   s.timer=delay(()=>{if(active.get(r)!==s)return;cancel(r);if(isEnabled(r))void Promise.resolve().then(()=>send(r,'타자게임 시간이 초과되었습니다.')).catch(err=>logger.error('[BOT] typing timeout failed',err?.name||'Error'));},TIMEOUT);s.timer?.unref?.();
+  }catch(err){if(active.get(r)===s)cancel(r);logger.error('[BOT] typing question failed',err?.name||'Error');}
   return null;
  }
  function register(core){core.register({name:'타자게임',section:'GAME',description:'타자 속도 측정 (쉬움/보통/어려움, 생략 시 랜덤)',execute:start});}

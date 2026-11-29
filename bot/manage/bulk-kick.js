@@ -1,5 +1,5 @@
 'use strict';
-// Preserve the KakaoTalk Manager implementation. Only adapt DUKE permissions,
+// Preserve the KakaoTalk Manager implementation. Only adapt BOT permissions,
 // the existing admin list, audit sink and fixed activation code.
 const bulk=require('./manager-bulk-kick');
 const roster=require('./manager-live-roster');
@@ -30,7 +30,7 @@ function registerBulkKick(core,{client,listAdmins,audit,kick,loadRoster=roster.r
      return snapshot;
     }});
    return format('ADMIN','일괄강퇴 결과\n처리 : '+result.attempted+'명\n성공 : '+result.success+'명\n실패 : '+result.failed+'명\n미확인 : '+result.unverified+'명');
-  }catch(error){logger.warn?.('[DUKE BULK KICK]',String(error?.message||error).slice(0,150));return format('ADMIN','일괄강퇴 실패 : '+String(error?.message||'처리 실패').slice(0,150));}
+  }catch(error){logger.warn?.('[BOT BULK KICK]',String(error?.message||error).slice(0,150));return format('ADMIN','일괄강퇴 실패 : '+String(error?.message||'처리 실패').slice(0,150));}
  }});
 }
 module.exports={registerBulkKick};

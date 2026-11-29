@@ -21,7 +21,7 @@ function createManagementLog({dir,now=Date.now,logger=console,onPersist=()=>{}}=
    const rows=[row,...load(roomId)].slice(0,LIMIT);
    if(folder){const file=path.join(folder,roomId+'.json'),tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(rows),{mode:0o600});fs.renameSync(tmp,file);onPersist('management-logs/'+roomId+'.json');}
    remember(roomId,rows);return true;
-  }catch(e){logger.error('[DUKE] management log write failed',e?.name||'Error');return false;}
+  }catch(e){logger.error('[BOT] management log write failed',e?.name||'Error');return false;}
  }
  function render(room){
   try{
@@ -30,7 +30,7 @@ function createManagementLog({dir,now=Date.now,logger=console,onPersist=()=>{}}=
    const label=(name,id)=>name===id||!id?name:name+' ('+id+')';
    const details=rows.map((r,i)=>String(i+1)+'. '+r.command+'\n실행자 : '+label(r.actorName,r.actorId)+'\n대상 : '+label(r.targetName,r.targetId)+'\n결과 : '+r.result+'\n시간 : '+new Date(r.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})).join('\n\n'+LINE+'\n\n');
    return fold(summary,LINE+'\n[ 최근 관리 기록 · 최신순 ]\n\n'+(details||'아직 기록된 관리 명령어가 없습니다.')+'\n\n'+LINE+'\n시간 기준 : 한국 시간');
-  }catch(e){logger.error('[DUKE] management log read failed',e?.name||'Error');return format('LOG','관리 기록을 불러오지 못했습니다.');}
+  }catch(e){logger.error('[BOT] management log read failed',e?.name||'Error');return format('LOG','관리 기록을 불러오지 못했습니다.');}
  }
  return {record,render};
 }
