@@ -21,13 +21,13 @@ test('Valorant cooldown is per user across rooms, and allows another user',async
  }});
  const call=(roomId,userId,text='-발로전적 Tester#KR1')=>core.handle({roomId,userId,text});
  await call('1','100');
- assert.match(messages.at(-1),/BOT|/);
+ assert.match(messages.at(-1),/^VALORANT\n/);
  assert.equal(requests.length,4);
  await call('2','100','-발로전적 Other#KR1');
  assert.match(messages.at(-1),/전적 조회는 120초 후/);
  assert.equal(requests.length,4);
  await call('1','200');
- assert.match(messages.at(-1),//);
+ assert.match(messages.at(-1),/^VALORANT\n/);
  assert.equal(requests.length,4);
 });
 
