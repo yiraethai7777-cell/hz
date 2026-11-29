@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createCore}=require('../core'),{createProfileHistory}=require('../utility/profile-history'),{createProfileWatch}=require('../manage/profile-watch'),{createMembership}=require('../manage/membership'),{createOpenProfileLink}=require('../utility/open-profile-link'),{tableFor}=require('../database');
 test('profile history records only verified room-scoped links; dedup, permissions, pagination and restore',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-profile-history-')),out=[],dirty=[];let enabled=true,at=1700000000000;
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-profile-history-')),out=[],dirty=[];let enabled=true,at=1700000000000;
  const send=async(r,t)=>out.push(t),opts={dir,botId:()=> '9000',now:()=>at,onPersist:k=>dirty.push(k),isEnabled:()=>enabled,fetchMessage:async(r,l)=>({room:{id:r},message:{type:1,logId:l},sender:{id:'3000',name:'회원'}})};
  let h=createProfileHistory(opts),core=createCore({send});h.register(core);
  const cmd=(text,type=1,r='1000',extra={})=>core.handle({roomId:r,userId:'5000',text,msg:{room:{id:r,isOpenChat:true},sender:{id:'5000',type},...extra}});
@@ -17,7 +17,7 @@ test('profile history records only verified room-scoped links; dedup, permission
   for(let i=0;i<12;i++){at++;h.observe('1000','3000','회원','https://open.kakao.com/o/P'+i);}
   h=createProfileHistory(opts);core=createCore({send});h.register(core);await cmd('-프로필로그 3000 2');assert.match(out.at(-1),/페이지 : 2 \/ 2/);assert.match(out.at(-1),/https:\/\/open.kakao.com\/o\/A/);
   enabled=false;assert.equal(h.observe('1000','3000','회원','https://open.kakao.com/o/New'),false);
-  assert.equal(tableFor('profile-history/1000-3000.json'),'duke_profile_history');assert.equal(tableFor('profile-history/../auth.json'),null);
+  assert.equal(tableFor('profile-history/1000-3000.json'),'bot_profile_history');assert.equal(tableFor('profile-history/../auth.json'),null);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('existing join, verified profile changes and authorized open link query feed history without new scan',async()=>{

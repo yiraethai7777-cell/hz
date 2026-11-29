@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {createCore}=require('../core'),{createMembership}=require('../manage/membership');
 const event=(room='1')=>({room:{id:room,isOpenChat:true,name:'테스트'},members:[{id:'20',name:'테스트 사용자'},{id:'10',name:'봇'}],message:{logId:'100'}});
 test('membership opt-in, room isolation, owner authorization, fold, dedup and persisted state',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-members-'));try{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-members-'));try{
  const messages=[],send=async(r,t)=>messages.push([r,t]);const opts={dir,botId:()=> '10',send,now:()=>1700000000000};
  let m=createMembership(opts),core=createCore({send});m.register(core);
  const command=(text,userId='10',roomId='1')=>core.handle({text,userId,roomId,msg:{room:{isOpenChat:true}}});
@@ -13,7 +13,7 @@ test('membership opt-in, room isolation, owner authorization, fold, dedup and pe
  assert.equal(await m.handle('join',event('2')),0);
  assert.equal(await m.handle('leave',event()),0);
  assert.equal(await m.handle('join',event()),1);
- assert.equal(messages.at(-1)[1].split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 입장하셨습니다.');assert.doesNotMatch(messages.at(-1)[1],/DUKE/);
+ assert.equal(messages.at(-1)[1].split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 입장하셨습니다.');assert.doesNotMatch(messages.at(-1)[1],/BOT/);
  assert.match(messages.at(-1)[1],/\u200b{1200}/);
  assert.equal(await m.handle('join',event()),0);
  m=createMembership(opts);assert.equal(m.activeCount(),1);
@@ -56,7 +56,7 @@ test('leave mention rejection falls back to plain name and retains reply target'
  m.register(core);await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  assert.equal(await m.handle('leave',event()),1);
  assert.equal(out.at(-1).split('\u200b'.repeat(1200))[0],'테스트 사용자님이 퇴장하셨습니다.');
- assert.doesNotMatch(out.at(-1),/DUKE/);assert.equal(notices[0].userId,'20');
+ assert.doesNotMatch(out.at(-1),/BOT/);assert.equal(notices[0].userId,'20');
 });
 
 test('membership timeout preserves already confirmed profile type and name, no stale guess',async()=>{

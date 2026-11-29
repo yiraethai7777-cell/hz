@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createCore}=require('../core'),{createRoomModes}=require('../manage/room-modes'),{createMembership}=require('../manage/membership'),{createProfileWatch}=require('../manage/profile-watch'),{createDeleteWatch}=require('../manage/delete-watch'),{tableFor}=require('../database');
 test('room modes preserve legacy defaults; authorized bulk management sets all six, gates commands, persists and isolates games',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-modes-')),out=[],dirty=[],cancelled=[];
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-modes-')),out=[],dirty=[],cancelled=[];
  const send=async(r,t)=>{out.push(t);return {status:0,body:{logId:'9000'}};},botId=()=> '9000',onPersist=k=>dirty.push(k);
  let modes;const opts={dir,send,botId,onPersist,isEnabled:r=>modes.manage(r)};
  const membership=createMembership(opts),watcher=createProfileWatch(opts),deletion=createDeleteWatch({...opts,edit:async()=>({status:0})});
@@ -22,7 +22,7 @@ test('room modes preserve legacy defaults; authorized bulk management sets all s
   assert.equal(await cmd('-테스트관리'),false);assert.equal(await cmd('-입장알림 on'),false);assert.equal(await cmd('-테스트게임'),true);assert.equal(await cmd('-테스트기본'),true);assert.equal(await cmd('-테스트봇'),true);
   assert.equal(modes.manage('2000'),true);
   await cmd('-게임 off',4);assert.deepEqual(cancelled,['1000']);assert.equal(await cmd('-테스트게임'),false);assert.equal(await cmd('-테스트게임',2,'2000'),true);
-  const restored=createRoomModes({dir,botId});assert.equal(restored.manage('1000'),false);assert.equal(restored.game('1000'),false);assert.equal(tableFor('room-modes.json'),'duke_room_modes');assert.ok(dirty.includes('room-modes.json'));
+  const restored=createRoomModes({dir,botId});assert.equal(restored.manage('1000'),false);assert.equal(restored.game('1000'),false);assert.equal(tableFor('room-modes.json'),'bot_room_modes');assert.ok(dirty.includes('room-modes.json'));
   await cmd('-게임 on',2,'1000','9000');assert.equal(await cmd('-테스트게임'),true);assert.equal(modes.manage('1000'),false);
   await cmd('-관리 on',1);assert.equal(await cmd('-테스트관리'),true);
  }finally{watcher.stop();deletion.close();fs.rmSync(dir,{recursive:true,force:true});}

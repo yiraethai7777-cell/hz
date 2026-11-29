@@ -14,13 +14,13 @@ test('balanced no-repeat draw for all 1600 questions, no implicit reset, room is
  await quiz.start({...e,roomId:'2000',msg:{...e.msg,room:{id:'2000',isOpenChat:true}}});assert.equal(out.at(-1),[...seen][0]);quiz.reset();
 });
 test('first answer claims synchronously, raw answers, wrong room, stale log, timeout, disabled, durable history and pending ACK',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-quiz-')),out=[],timers=[];let at=100,enabled=true;let quiz;
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-quiz-')),out=[],timers=[];let at=100,enabled=true;let quiz;
  const opts={dir,rewardQuiz:()=>({status:'paid',amount:1000}),send:async(r,t)=>{out.push(t);return {body:{logId:'9000'}};},pick:n=>0,now:()=>at,clock:()=>at,delay:(fn,ms)=>{timers.push({fn,ms});return timers.at(-1);},clear:()=>{},isEnabled:()=>enabled,logger:{log(){},error(){}}};
  try{
   quiz=createQuiz(opts);const core=createCore({send:opts.send});quiz.register(core);await core.handle(msg('-퀴즈','8000'));assert.match(out.at(-1),/7 \+ 3 = \?/);assert.equal(timers[0].ms,HINT_AT);assert.equal(timers[1].ms,TIMEOUT);
   assert.equal(quiz.answer(msg('10','8999')),false);assert.equal(quiz.answer(msg('10','9001','3000','2000')),false);assert.equal(quiz.answer(msg('11','9001')),false);
   assert.equal(quiz.answer(msg('１０!','9001')),true);assert.equal(quiz.answer(msg('10','9002','4000')),false);await Promise.resolve();assert.equal(out.at(-1),'@회원님이 정답을 맞췄습니다!\n정답 : 10\n+1000코인');
-  quiz=createQuiz(opts);await quiz.start(msg('-퀴즈','9002'));assert.ok(out.at(-1).includes('분야 : 일반'));assert.equal(tableFor('quiz-history/1000.json'),'duke_quiz_history');
+  quiz=createQuiz(opts);await quiz.start(msg('-퀴즈','9002'));assert.ok(out.at(-1).includes('분야 : 일반'));assert.equal(tableFor('quiz-history/1000.json'),'bot_quiz_history');
   await timers.at(-1).fn();await Promise.resolve();assert.match(out.at(-1),/시간 초과/);
   at+=COOLDOWN;await quiz.start(msg('-퀴즈'));enabled=false;assert.equal(quiz.answer(msg('10','9003')),false);quiz.cancel('1000');enabled=true;
   let ack;const pending=createQuiz({...opts,dir:null,send:(r,t)=>{out.push(t);return t.includes('QUIZ')?new Promise(resolve=>ack=resolve):Promise.resolve({});}});const started=pending.start(msg('-퀴즈','8000','3000','1000',at));
@@ -31,7 +31,7 @@ test('first answer claims synchronously, raw answers, wrong room, stale log, tim
 
 test('quiz reward updates existing wallet exactly once and persists across reload; no automatic account creation',async()=>{
  const {createGameAccounts}=require('../game/accounts');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-quiz-reward-')),out=[],dirty=[];
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-quiz-reward-')),out=[],dirty=[];
  try{
   const send=async(r,t)=>{out.push(t);return {body:{logId:'9000'}};};
   const opts={dir,onPersist:k=>dirty.push(k)},accounts=createGameAccounts(opts),core=createCore({send});accounts.register(core);
@@ -66,13 +66,13 @@ test('15 second hint only for unsolved quiz, room cooldown from successful quest
 });
 
 test('explicit quiz difficulty is strict, all levels share persistent history, and winner is a real mention with answer',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-quiz-level-'));let at=100;const out=[],seen=new Set(),levels=['쉬움','보통','어려움'];
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-quiz-level-'));let at=100;const out=[],seen=new Set(),levels=['쉬움','보통','어려움'];
  const opts={dir,now:()=>at,clock:()=>at,pick:n=>0,delay:()=>({}),clear:()=>{},rewardQuiz:()=>({status:'paid'}),send:async(r,text,options)=>{out.push({r,text,options});return {body:{logId:'9000'}};},logger:{log(){},error(){}}};
  let quiz=createQuiz(opts);const core=createCore({send:opts.send});quiz.register(core);
  try{
   const command=(level)=>msg('-퀴즈'+(level?' '+level:''),'8000','3000','1000',at);
   await core.handle(command('어려움'));assert.match(out.at(-1).text,/난이도 : 어려움/);
-  const chosen=BANK.flat().find(q=>out.at(-1).text==='♛ 𝗗𝗨𝗞𝗘 | QUIZ\n━━━━━━━━━━━━━━\n'+q.question+'\n\n분야 : '+q.category+'\n난이도 : '+q.difficulty+'\n━━━━━━━━━━━━━━');assert.ok(chosen);
+  const chosen=BANK.flat().find(q=>out.at(-1).text==='QUIZ\n━━━━━━━━━━━━━━\n'+q.question+'\n\n분야 : '+q.category+'\n난이도 : '+q.difficulty+'\n━━━━━━━━━━━━━━');assert.ok(chosen);
   assert.equal(quiz.answer(msg(chosen.answers[0],'9001','3000','1000',at)),true);await Promise.resolve();
   assert.equal(out.at(-1).text,'@회원님이 정답을 맞췄습니다!\n정답 : '+chosen.answers[0]+'\n+1000코인');
   assert.deepEqual(out.at(-1).options,{mentions:[{userId:'3000',at:[1],len:2}]});seen.add(chosen.id);at+=COOLDOWN;
@@ -83,7 +83,7 @@ test('explicit quiz difficulty is strict, all levels share persistent history, a
    const count=all.filter(q=>q.difficulty===level&&!seen.has(q.id)).length;
    for(let i=0;i<count;i++){
     await quiz.start({...command(level),args:[level]});assert.match(out.at(-1).text,new RegExp('난이도 : '+level));
-    const selected=all.find(q=>out.at(-1).text==='♛ 𝗗𝗨𝗞𝗘 | QUIZ\n━━━━━━━━━━━━━━\n'+q.question+'\n\n분야 : '+q.category+'\n난이도 : '+q.difficulty+'\n━━━━━━━━━━━━━━');assert.ok(selected);assert.ok(!seen.has(selected.id));seen.add(selected.id);
+    const selected=all.find(q=>out.at(-1).text==='QUIZ\n━━━━━━━━━━━━━━\n'+q.question+'\n\n분야 : '+q.category+'\n난이도 : '+q.difficulty+'\n━━━━━━━━━━━━━━');assert.ok(selected);assert.ok(!seen.has(selected.id));seen.add(selected.id);
     quiz.cancel('1000');at+=COOLDOWN;
    }
    assert.match(await quiz.start({...command(level),args:[level]}),/미출제 문제가 없습니다/);

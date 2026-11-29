@@ -21,19 +21,19 @@ test('Valorant cooldown is per user across rooms, and allows another user',async
  }});
  const call=(roomId,userId,text='-발로전적 Tester#KR1')=>core.handle({roomId,userId,text});
  await call('1','100');
- assert.match(messages.at(-1),/DUKE|𝗗𝗨𝗞𝗘/);
+ assert.match(messages.at(-1),/BOT|/);
  assert.equal(requests.length,4);
  await call('2','100','-발로전적 Other#KR1');
  assert.match(messages.at(-1),/전적 조회는 120초 후/);
  assert.equal(requests.length,4);
  await call('1','200');
- assert.match(messages.at(-1),/𝗗𝗨𝗞𝗘/);
+ assert.match(messages.at(-1),//);
  assert.equal(requests.length,4);
 });
 
 test('saved Riot IDs are durable, numbered, duplicate-safe, and private to the requesting user',async()=>{
  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-valorant-')),keys=[],messages=[];
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-valorant-')),keys=[],messages=[];
  const setup=()=>{const core=createCore({send:async(r,t)=>messages.push(t)});registerValorant(core,{dir,onPersist:k=>keys.push(k),env:{}});return core;};
  try{
   let core=setup();const call=(userId,text,roomId='1')=>core.handle({userId,text,roomId});
