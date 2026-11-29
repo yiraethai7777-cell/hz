@@ -1041,10 +1041,10 @@ export class KakaoForgeClient extends EventEmitter {
     if (roomIdValue) {
       this._recordChatAlias(roomIdValue);
     }
-    // DUKE's opt-in quiz listener uses raw text only, avoiding metadata waits.
+    // BOT's opt-in quiz listener uses raw text only, avoiding metadata waits.
     // The ordinary event still runs for activity, monitoring and other commands.
     if (roomIdValue && safeNumber(chatLog.type || chatLog.msgType || 1, 1) === 1) {
-      try { this.emit('dukeQuizRaw', { data, roomId: roomIdValue, receivedAt, livePush }); } catch (err) {
+      try { this.emit('botQuizRaw', { data, roomId: roomIdValue, receivedAt, livePush }); } catch (err) {
         if (this.debug) console.error('[DBG] quiz raw listener failed', err);
       }
     }
