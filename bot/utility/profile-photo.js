@@ -50,14 +50,14 @@ function createProfilePhoto({botId=()=>'',lookup,fetchMessage,noticeTarget=()=>n
    const img=await download(url);
    if(!imageType(img.data)||img.data.length>MAX_BYTES)throw Error('invalid image');
    const type=imageType(img.data);
-   dir=await fs.mkdtemp(path.join(os.tmpdir(),'duke-profile-'));
+   dir=await fs.mkdtemp(path.join(os.tmpdir(),'bot-profile-'));
    const filename='profile.'+type.ext,file=path.join(dir,filename);
    await fs.writeFile(file,img.data,{flag:'wx',mode:0o600});
    const result=await sendPhoto(e.roomId,file,{filename,mime:type.mime,timeoutMs:12000});
    if(!result?.complete||(typeof result.complete.status==='number'&&result.complete.status!==0))throw Error('photo not confirmed');
    const name=[...String(profile.name||target.name||target.id).replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim()].slice(0,80).join('')||target.id;
    return name+'님의 프사 링크\n'+url;
-  }catch(err){logger.error('[DUKE] profile photo failed',err?.name||'Error');return '프로필 사진을 전송하지 못했습니다.';}
+  }catch(err){logger.error('[BOT] profile photo failed',err?.name||'Error');return '프로필 사진을 전송하지 못했습니다.';}
   finally{if(dir)await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});active--;}
  }
  return {register(core){core.register({name:'프사',section:'OWNER',description:'프로필 사진 전송 및 원본 링크 (본인 / 멘션 / 아이디 / 답장)',execute});}};

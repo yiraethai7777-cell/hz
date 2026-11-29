@@ -24,7 +24,7 @@ function createProfileHistory({dir,botId=()=>'',isEnabled=()=>true,allowedRooms=
    const next={name:clean(name)||data.name,links:[...data.links,...added].slice(-MAX_LINKS)};
    if(root){const file=path.join(root,key+'.json'),tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600});fs.renameSync(tmp,file);}
    touch(key,next);if(root)onPersist('profile-history/'+key+'.json');return true;
-  }catch(e){logger.error('[DUKE] profile history save failed',e?.name||'Error');return false;}
+  }catch(e){logger.error('[BOT] profile history save failed',e?.name||'Error');return false;}
  }
  async function execute(e){
   if(!canConfigure(e,botId)||!isEnabled(e.roomId)||(allowedRooms&&!allowedRooms.has(e.roomId)))return format('ADMIN','봇 계정, 방장, 부방장만 사용할 수 있습니다.');

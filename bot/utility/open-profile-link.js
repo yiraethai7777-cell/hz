@@ -25,7 +25,7 @@ function createOpenProfileLink({botId=()=>'',lookup,fetchMessage,noticeTarget=()
    if(!url)return name+'님은 현재 확인 가능한 오픈프로필 링크가 없습니다.';
    onProfileObserved(e.roomId,t.id,name,url);
    return name+'님의 오픈프로필 링크\n'+url;
-  }catch(err){logger.error('[DUKE] open profile lookup failed',err?.name||'Error');return '오픈프로필 링크를 조회하지 못했습니다.';}
+  }catch(err){logger.error('[BOT] open profile lookup failed',err?.name||'Error');return '오픈프로필 링크를 조회하지 못했습니다.';}
   finally{active.delete(key);}
  }
  return {register(core){core.register({name:'옾링',section:'OWNER',description:'현재 오픈프로필 링크 조회 (본인 / 멘션 / 아이디 / 답장)',execute});}};
