@@ -43,14 +43,14 @@ const isPublicIpv4=host=>{
     (a===203&&b===0&&c===113));
 };
 
-function createDukeVoiceAdapter(client, env = process.env) {
+function createBotVoiceAdapter(client, env = process.env) {
   const profile = profileFromEnv(env, client.appVer, client.mccmnc);
   if (!profile) throw new Error('Invalid VOX profile');
   const { appVer, ...device } = profile;
   const auth = require('./vox30-existing-auth').createVoxCandidateProvider(client, {
     expectedActorUserId: client.userId,
   });
-  const experimentalJoin = env.DUKE_VOX_JOIN_TRIAL === '1';
+  const experimentalJoin = env.BOT_VOX_JOIN_TRIAL === '1';
   const { createLabAdapter } = require('../experiments/vox30/lab');
   const createAdapter = () => createLabAdapter({
     actorUserId: auth.actorUserId,
@@ -80,4 +80,4 @@ function createDukeVoiceAdapter(client, env = process.env) {
     : createAdapter();
 }
 
-module.exports = { createDukeVoiceAdapter };
+module.exports = { createBotVoiceAdapter };

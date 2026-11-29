@@ -5,8 +5,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node --test duke/tests/*.test.js",
-    "test": "node --test duke/tests/*.test.js",
+    "build": "tsc -p tsconfig.json && node --test bot/tests/*.test.js",
+    "test": "node --test bot/tests/*.test.js",
     "start": "node start.js",
     "login": "node login.js"
   },

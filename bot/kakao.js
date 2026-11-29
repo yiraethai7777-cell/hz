@@ -28,7 +28,7 @@ const {previousChats}=require('./manage/chat-hide-history');
 const {createBotPower}=require('./manage/bot-power');
 const {createRoomModes}=require('./manage/room-modes');
 const {registerVoiceRoom}=require('./manage/voice-room');
-const {createDukeVoiceAdapter}=require('../shared/vox30-runtime');
+const {createBotVoiceAdapter}=require('../shared/vox30-runtime');
 const voiceEvents=require('../shared/voice-room-auto-detect');
 const voiceInvites=require('../shared/voice-room-join-info');
 function id(value){if(typeof value==='number'&&!Number.isSafeInteger(value))return null;const s=String(value??'');return /^[1-9]\d*$/.test(s)?s:null;}
@@ -47,7 +47,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const modes=createRoomModes({dir:dataDir,onPersist,audit,botId:()=>id(client.userId),onManage:(r,on)=>{chatHide.resetRoom(r);membership.setAll(r,on);watcher.setAll(r,on);deletion.setAll(r,on);},onGame:(r,on)=>{if(!on){quiz.cancel(r);typing.cancel(r);}}});
  const manageEnabled=r=>power.enabled(r)&&modes.manage(r),gameEnabled=r=>power.enabled(r)&&modes.game(r);
  const activity=createActivity({dir:dataDir,onPersist,allowedRooms:rooms,botId:()=>id(client.userId)});
- function recordBotSend(roomId,result){try{const room=client._buildRoomPayload(roomId);activity.sent(room,result,client.getUserProfileSnapshot(roomId,client.userId)?.name||'듀크봇');}catch(err){console.error('[DUKE] bot chat count failed',err?.name||'Error');}}
+ function recordBotSend(roomId,result){try{const room=client._buildRoomPayload(roomId);activity.sent(room,result,'봇');}catch(err){console.error('[BOT] bot chat count failed',err?.name||'Error');}}
  process.once('exit',()=>activity.close());
  const moderation=createReplyModeration({dir:dataDir,audit,onPersist,isEnabled:r=>modes.manage(r),onAction:activity.moderation,allowedRooms:rooms,botId:()=>id(client.userId),send,kick:(r,u)=>client.openChatKick(r,u),unban:(r,u)=>client.openChatUnkick(r,u),fetchMessage:(r,l)=>client.fetchMessage(r,l),getName:(r,u)=>client.getUserProfileSnapshot(r,u)?.name||''});
  const {inspectHideReadback}=require('./manage/hide-readback');
@@ -57,7 +57,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   return inspectHideReadback(response,r,l,u,originalType);
  }});
  client.onHide(event=>hideConfirmation.observe(event));
- const chatHide=createChatHide({dir:dataDir,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,canManage:moderation.canManage,botId:()=>id(client.userId),listAdmins:moderation.listAdmins,otherBotIds:String(process.env.DUKE_HIDE_BOT_IDS||'').split(/[,;\s]+/u),audit,hide:hideConfirmation.hide,loadHistory:(r,anchor,n,options)=>previousChats(client,r,anchor,n,options),fetchMessage:(r,l)=>client.fetchMessage(r,l),getRole:async(r,u)=>{
+ const chatHide=createChatHide({dir:dataDir,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,canManage:moderation.canManage,botId:()=>id(client.userId),listAdmins:moderation.listAdmins,otherBotIds:String(process.env.BOT_HIDE_BOT_IDS||'').split(/[,;\s]+/u),audit,hide:hideConfirmation.hide,loadHistory:(r,anchor,n,options)=>previousChats(client,r,anchor,n,options),fetchMessage:(r,l)=>client.fetchMessage(r,l),getRole:async(r,u)=>{
   const res=await client._carriage?.member(r,[u]);if(res?.status!==0||res.body?.status!=null&&Number(res.body.status)!==0)return null;
   const list=res.body?.members??res.body?.memberList??res.body?.memList;if(!Array.isArray(list))return null;
   const member=list.find(m=>id(m.userId??m.id??m.memberId??m.user_id)===u);if(!member)return null;
@@ -75,7 +75,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  });
  process.once('exit',()=>watcher.stop());
  const counter=createCounter({dir:dataDir,onPersist,deferMs:1000});
- process.once('exit',()=>{try{counter.flush();}catch(err){console.error('[DUKE] counter exit flush failed',err?.name||'Error');}});
+ process.once('exit',()=>{try{counter.flush();}catch(err){console.error('[BOT] counter exit flush failed',err?.name||'Error');}});
  const accounts=createGameAccounts({dir:dataDir,onPersist,botId:()=>id(client.userId),canHandle:e=>power.canHandle(e)&&(modes.game(e.roomId)||power.isBot(e.userId)),getName:(r,u)=>client.getUserProfileSnapshot(r,u)?.name||'',fetchMessage:(r,l)=>client.fetchMessage(r,l)});
  const gameCooldowns=createGameCooldowns({dir:dataDir,onPersist,audit,botId:()=>id(client.userId)});
  const quiz=createQuiz({getCooldown:r=>gameCooldowns.get(r,'퀴즈')*1000,rewardQuiz:accounts.rewardQuiz,dir:dataDir,onPersist,send,botId:()=>id(client.userId),getName:(r,u)=>client.getUserProfileSnapshot(r,u)?.name||'',canHandle:e=>power.canHandle(e)&&(!rooms||rooms.has(e.roomId)),isEnabled:gameEnabled});
@@ -157,19 +157,19 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  createUserId({botId:()=>id(client.userId),getName:(r,u)=>client.getUserProfileSnapshot(r,u)?.name||'',noticeTarget:moderation.noticeTarget,fetchMessage:(r,l)=>client.fetchMessage(r,l)}).register(core);
  createUserInfo({canManage:moderation.canManage,noticeTarget:moderation.noticeTarget,fetchMessage:(r,l)=>client.fetchMessage(r,l),lookup:lookupCurrentProfile,role:moderation.role,getHistory:warnings.getHistory,getActivity:activity.get}).register(core);
  for(const method of ['BLIND','BLINDMSG','HIDEMSG','HIDE'])client.onPush(method,packet=>{if(ready)hideConfirmation.observePush(packet);});
- for(const method of ['SYNCREWR','SYNCMODMSG'])client.onPush(method,packet=>{if(ready){hideConfirmation.observePush(packet);void deletion.onRewrite(packet).catch(err=>console.error('[DUKE] rewrite event failed',err?.name||'Error'));}});
- client.onDelete(event=>{if(ready)void deletion.onDelete(event).catch(err=>console.error('[DUKE] delete event failed',err?.name||'Error'));});
+ for(const method of ['SYNCREWR','SYNCMODMSG'])client.onPush(method,packet=>{if(ready){hideConfirmation.observePush(packet);void deletion.onRewrite(packet).catch(err=>console.error('[BOT] rewrite event failed',err?.name||'Error'));}});
+ client.onDelete(event=>{if(ready)void deletion.onDelete(event).catch(err=>console.error('[BOT] delete event failed',err?.name||'Error'));});
  client.onJoin(event=>{if(ready&&power.enabled(id(event?.room?.id??event?.chatId))){activity.member('join',event);void membership.handle('join',event);}});
  client.onLeave(event=>{if(ready&&power.enabled(id(event?.room?.id??event?.chatId))){activity.member('leave',event);void membership.handle('leave',event);}});
- client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.reset();quiz.reset();typing.reset();console.error('[DUKE] connection error');});
+ client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.reset();quiz.reset();typing.reset();console.error('[BOT] connection error');});
  client.on('disconnect',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.reset();quiz.reset();typing.reset();});
  client.onReady(()=>{
-  try{voiceAdapter??=createDukeVoiceAdapter(client);}
-  catch{console.warn('[DUKE] VOX adapter unavailable');}
-  ready=true;watcher.start();console.log('[DUKE] ready');
+  try{voiceAdapter??=createBotVoiceAdapter(client);}
+  catch{console.warn('[BOT] VOX adapter unavailable');}
+  ready=true;watcher.start();console.log('[BOT] ready');
  });
  const earlyQuiz=new WeakSet(),quizChecked=new WeakSet(),quizSeen=new Map();
- client.on('dukeQuizRaw',({data,roomId,receivedAt,livePush})=>{
+ client.on('botQuizRaw',({data,roomId,receivedAt,livePush})=>{
   if(!ready||!data||typeof data!=='object')return;
   const r=id(roomId),raw=data.chatLog??data;
   if(!r||Number(raw.type??raw.msgType??1)!==1)return;
@@ -188,7 +188,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   if(isCommand){earlyQuiz.add(data);void core.handle(e);return;}
   if(typing.answer(e)||quiz.answer(e))earlyQuiz.add(data);
  });
- client.on('message',(...args)=>{const receivedAt=performance.now();const msg=args.length===1?args[0]:args[1];const e=normalize(msg,receivedAt);if(!ready||!power.canHandle(e))return;void chatHide.observe(msg,e).catch(err=>console.error('[DUKE] link moderation failed',err?.name||'Error'));if(power.enabled(e.roomId)){activity.chat(msg,e);if(deletion.observe(msg,e)===true)return;}if(msg?.raw&&earlyQuiz.has(msg.raw))return;e.msg=msg;if(!(msg?.raw&&quizChecked.has(msg.raw))&&(typing.answer(e)||quiz.answer(e)))return;if(ready&&modes.manage(e.roomId)&&/^l$/i.test(String(e.text??'').trim())){void deletion.handle(msg,e).catch(err=>console.error('[DUKE] delete view failed',err?.name||'Error'));return;}if(ready&&modes.manage(e.roomId)&&/^[ku]$/i.test(String(e.text??'').trim())){void moderation.handle(msg,e).catch(err=>console.error('[DUKE] reply moderation failed',err?.name||'Error'));return;}if(/^-(벤|내풀|관리로그|프사|옾링|프로필로그|id|정보|채팅순위|채팅순위전체|내채팅|닉변감지|프로필감지|삭제감지|수정감지|게임가입|지갑|송금|코인순위|코인지급|코인회수|인벤|퀴즈|타자게임|게임쿨타임|관리|게임|봇켜기|봇끄기|경고|경고삭제|경고내역|관리자추가|관리자삭제|입장알림|퇴장알림)(?:\s|$)/u.test(String(e.text??'')))e.msg=msg;void core.handle(e);});
+ client.on('message',(...args)=>{const receivedAt=performance.now();const msg=args.length===1?args[0]:args[1];const e=normalize(msg,receivedAt);if(!ready||!power.canHandle(e))return;void chatHide.observe(msg,e).catch(err=>console.error('[BOT] link moderation failed',err?.name||'Error'));if(power.enabled(e.roomId)){activity.chat(msg,e);if(deletion.observe(msg,e)===true)return;}if(msg?.raw&&earlyQuiz.has(msg.raw))return;e.msg=msg;if(!(msg?.raw&&quizChecked.has(msg.raw))&&(typing.answer(e)||quiz.answer(e)))return;if(ready&&modes.manage(e.roomId)&&/^l$/i.test(String(e.text??'').trim())){void deletion.handle(msg,e).catch(err=>console.error('[BOT] delete view failed',err?.name||'Error'));return;}if(ready&&modes.manage(e.roomId)&&/^[ku]$/i.test(String(e.text??'').trim())){void moderation.handle(msg,e).catch(err=>console.error('[BOT] reply moderation failed',err?.name||'Error'));return;}if(/^-(벤|내풀|관리로그|프사|옾링|프로필로그|id|정보|채팅순위|채팅순위전체|내채팅|닉변감지|프로필감지|삭제감지|수정감지|게임가입|지갑|송금|코인순위|코인지급|코인회수|인벤|퀴즈|타자게임|게임쿨타임|관리|게임|봇켜기|봇끄기|경고|경고삭제|경고내역|관리자추가|관리자삭제|입장알림|퇴장알림)(?:\s|$)/u.test(String(e.text??'')))e.msg=msg;void core.handle(e);});
  await client.connect();return {client,core};
 }
 module.exports={startKakao,normalize,id};
