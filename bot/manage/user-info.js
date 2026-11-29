@@ -20,7 +20,7 @@ function createUserInfo({canManage,lookup,fetchMessage,noticeTarget=()=>null,rol
    const stats=getActivity(e.roomId,t.id),num=v=>Number.isSafeInteger(v)?v.toLocaleString('ko-KR'):'0',profileType=[1,2,4].includes(Number(profile.profileType))?'일반/기본 프로필 (세부 유형 미확인)':validLink(profile.url)||profile.profileLinkId?'오픈프로필':'확인 불가';
    const detail=LINE+'\n[ 사용자 정보 ]\n\n이름 : '+name+'\n아이디 : '+t.id+'\n옾링 : '+(validLink(profile.url)||'확인 불가')+'\n프사링크 : '+(validImageUrl(profile.imageUrl)||'확인 불가')+'\n권한 : '+role(e.roomId,t.id,profile.memberType)+'\n프로필 유형 : '+profileType+'\n\n'+LINE+'\n[ 활동 정보 ]\n\n최근 입장일 : '+(stats.lastJoin?new Date(stats.lastJoin).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'기록 없음')+'\n재입장 횟수 : '+num(stats.rejoins)+'회\n전체 채팅량 : '+num(stats.chats)+'회\n\n'+LINE+'\n[ 관리 정보 ]\n\n강퇴 횟수 : '+num(stats.kicks)+'회\n내풀 횟수 : '+num(stats.releases)+'회\n경고 횟수 : '+count+'회\n\n[ 경고 사유 ]\n'+reasons+(rows.length>10?'\n\n전체 경고 내역 : -경고내역 '+t.id:'')+'\n'+LINE;
    return fold(format('INFORMATION',name+'님의 정보'),detail);
-  }catch(err){logger.error('[DUKE] user info failed',err?.name||'Error');return '사용자 정보를 조회하지 못했습니다.';}finally{active.delete(key);}
+  }catch(err){logger.error('[BOT] user info failed',err?.name||'Error');return '사용자 정보를 조회하지 못했습니다.';}finally{active.delete(key);}
  }
  return {register(core){core.register({name:'정보',section:'MANAGEMENT',description:'사용자 프로필·활동·권한·경고 정보 (본인 / 멘션 / 아이디 / 답장)',execute});}};
 }

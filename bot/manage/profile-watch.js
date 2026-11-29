@@ -98,9 +98,9 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
      await send(room,fold(summary,n.body),{mentions:[{userId:n.target.id,at:[1],len:name.length}]});
     }
     if(profileChanges.length>selected.length&&enabled())await send(room,'추가 프로필 변경 '+(profileChanges.length-selected.length)+'건 (이번 검사 알림 한도 초과)');
-   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[DUKE] profile watch room failed',e?.name||'Error');}
+   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[BOT] profile watch room failed',e?.name||'Error');}
    }
-  }catch(e){joined=null;logger.error('[DUKE] profile watch failed',e?.name||'Error');}finally{busy=false;}
+  }catch(e){joined=null;logger.error('[BOT] profile watch failed',e?.name||'Error');}finally{busy=false;}
  }
  function start(){if(!timer){timer=setInterval(()=>void tick(),intervalMs);timer.unref?.();}}
  function stop(){if(timer)clearInterval(timer);timer=null;reset();}

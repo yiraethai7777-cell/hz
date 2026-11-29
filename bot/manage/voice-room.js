@@ -70,7 +70,7 @@ function registerVoiceRoom(core, {
         ? label + ' 권한 요청을 보냈습니다. 참가자 목록에서 권한을 확인해 주세요.'
         : label + ' 권한 요청을 처리하지 못했습니다.';
     });
-    register(label + '받기', '듀크 봇에 온 보이스룸 ' + label + ' 초대 수락', async ({ roomId }, adapter) => {
+    register(label + '받기', '봇에 온 보이스룸 ' + label + ' 초대 수락', async ({ roomId }, adapter) => {
       const state = await adapter.status({ roomId });
       const available = role === 'moderator' ? state.moderatorAutoAcceptAvailable : state.speakerAutoAcceptAvailable;
       if (!available) return label + ' 권한 받기 기능은 개발 중입니다.';

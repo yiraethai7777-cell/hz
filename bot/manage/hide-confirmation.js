@@ -6,8 +6,8 @@ function createHideConfirmation({request,readback,timeoutMs=8000,logger=console}
  let manualAt=0,manualBusy=false,generation=0;
  async function checkReadback(room,log,author,source,originalType){
   if(typeof readback!=='function')return {state:'unavailable'};
-  try{const result=await readback(room,log,author,originalType);logger.info?.('[DUKE HIDE READBACK]',JSON.stringify({source,...result}));return result;}
-  catch(error){logger.warn?.('[DUKE HIDE READBACK]',JSON.stringify({source,state:'unavailable',error:String(error?.name||'Error')}));return {state:'unavailable'};}
+  try{const result=await readback(room,log,author,originalType);logger.info?.('[BOT HIDE READBACK]',JSON.stringify({source,...result}));return result;}
+  catch(error){logger.warn?.('[BOT HIDE READBACK]',JSON.stringify({source,state:'unavailable',error:String(error?.name||'Error')}));return {state:'unavailable'};}
  }
  function observe(event){
   if(event?.type!=='hide'||event.hidden===false||event.room?.isOpenChat!==true)return false;
@@ -41,7 +41,7 @@ function createHideConfirmation({request,readback,timeoutMs=8000,logger=console}
   if(explicit!==true&&!['BLINDMSG','HIDEMSG','HIDE'].includes(method))return false;
   if(packet.status!=null&&Number(packet.status)!==0||body.status!=null&&Number(body.status)!==0)return false;
   // Observe genuine manual-hide notifications too, without logging IDs or text.
-  logger.info?.('[DUKE HIDE PUSH]',JSON.stringify({method,explicit:explicit===true,hasTarget:ids.length>0,hasRecords:records.length>0,matched:matched.length>0}));
+  logger.info?.('[BOT HIDE PUSH]',JSON.stringify({method,explicit:explicit===true,hasTarget:ids.length>0,hasRecords:records.length>0,matched:matched.length>0}));
   if(!matched.length){
    // Compare a real manual-hide sample, rate-limited globally. Do not fetch
    // arbitrary text or a feed ID: require an explicit single target.
@@ -63,7 +63,7 @@ function createHideConfirmation({request,readback,timeoutMs=8000,logger=console}
   const confirmation=new Promise(resolve=>{finish=value=>{if(finished)return;finished=true;clearTimeout(timer);pending.delete(key);resolve(value);};pending.set(key,{finish});});
   try{
    const result=await request(r,msg);
-   if(result?.status!==0||result?.body?.status!=null&&Number(result.body.status)!==0||result?.success===false||result?.ok===false){finish(false);logger.warn?.('[DUKE HIDE RESULT]',JSON.stringify({ack:false,status:Number.isFinite(Number(result?.status))?Number(result.status):null,bodyStatus:result?.body?.status!=null&&Number.isFinite(Number(result.body.status))?Number(result.body.status):null}));return {status:-1,verified:false};}
+   if(result?.status!==0||result?.body?.status!=null&&Number(result.body.status)!==0||result?.success===false||result?.ok===false){finish(false);logger.warn?.('[BOT HIDE RESULT]',JSON.stringify({ack:false,status:Number.isFinite(Number(result?.status))?Number(result.status):null,bodyStatus:result?.body?.status!=null&&Number.isFinite(Number(result.body.status))?Number(result.body.status):null}));return {status:-1,verified:false};}
    // Keep the listener active during the request; allow a full confirmation window after ACK.
    // Try the confirmed server state immediately instead of waiting eight seconds for every message.
    const originalType=Number(msg?.message?.type??msg?.type);
@@ -77,9 +77,9 @@ function createHideConfirmation({request,readback,timeoutMs=8000,logger=console}
     const state=await checkReadback(r,l,id(msg?.sender?.id??msg?.senderId),'automatic',originalType);
     verified=generation===startedGeneration&&state?.state==='hidden';
    }
-   logger.info?.('[DUKE HIDE RESULT]',JSON.stringify({ack:true,verified}));
+   logger.info?.('[BOT HIDE RESULT]',JSON.stringify({ack:true,verified}));
    return {status:0,verified};
-  }catch(error){finish(false);logger.warn?.('[DUKE HIDE RESULT]',JSON.stringify({ack:false,error:String(error?.name||'Error'),status:String(error?.message||'').match(/^BLIND failed: status=(-?\d+)$/)?.[1]??null}));throw error;}
+  }catch(error){finish(false);logger.warn?.('[BOT HIDE RESULT]',JSON.stringify({ack:false,error:String(error?.name||'Error'),status:String(error?.message||'').match(/^BLIND failed: status=(-?\d+)$/)?.[1]??null}));throw error;}
  }
  function reset(){generation++;for(const slot of pending.values())slot.finish(false);}
  return {observe,observePush,hide,reset};

@@ -34,7 +34,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
  async function sendBan(r,uid,name){
   const body=fold(name+'님을 강퇴하였습니다.','━━━━━━━━━━━━━━\n[ 벤 해제 방법 ]\n\n이 메시지에 답장으로 u 입력 시 벤이 해제됩니다.\n(방장·부방장·추가 관리자)\n\n아이디 : '+uid+'\n━━━━━━━━━━━━━━');
   const result=await send(r,body);
-  if(!index({roomId:r,userId:uid,name,result,kind:'ban'}))logger.error('[DUKE] missing ban notice log ID');
+  if(!index({roomId:r,userId:uid,name,result,kind:'ban'}))logger.error('[BOT] missing ban notice log ID');
  }
  function record(r,actor,msg,uid,name,command,result){
   audit?.record({roomId:r,actorId:actor,actorName:msg?.sender?.name||getName(r,actor),targetId:uid,targetName:name,command,result});
@@ -48,8 +48,8 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
   const waits=[0,300,700,1200];
   for(let i=0;i<waits.length;i++){
    if(waits[i])await sleep(waits[i]);
-   try{const result=await unban(r,u);if(releaseOK(result))return 'verified';if(releaseAcknowledged(result)){logger.log?.('[DUKE] unban acknowledged; list unavailable');return 'acknowledged';}logger.error('[DUKE] unban unverified',i+1);}
-   catch(err){const message=String(err?.message??''),status=/^KLDELITEM failed: status=(-?\d+)$/.exec(message);const reason=status?'KLDELITEM status='+status[1]:message==='내보내기 목록 확인 실패'?'list unavailable':message==='해제 후에도 내보내기 목록에 남아 있습니다.'?'still blocked':message==='LOCO not connected'?'disconnected':'unban error';logger.error('[DUKE] unban attempt',i+1,reason);if(reason==='disconnected')break;}
+   try{const result=await unban(r,u);if(releaseOK(result))return 'verified';if(releaseAcknowledged(result)){logger.log?.('[BOT] unban acknowledged; list unavailable');return 'acknowledged';}logger.error('[BOT] unban unverified',i+1);}
+   catch(err){const message=String(err?.message??''),status=/^KLDELITEM failed: status=(-?\d+)$/.exec(message);const reason=status?'KLDELITEM status='+status[1]:message==='내보내기 목록 확인 실패'?'list unavailable':message==='해제 후에도 내보내기 목록에 남아 있습니다.'?'still blocked':message==='LOCO not connected'?'disconnected':'unban error';logger.error('[BOT] unban attempt',i+1,reason);if(reason==='disconnected')break;}
   }
   return false;
  }
@@ -84,7 +84,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
    record(r,actor,msg,uid,name,'-벤','강퇴 요청 성공');logged=true;
    await sendBan(r,uid,name);return null;
   }catch(err){
-   logger.error('[DUKE] direct moderation failed',release?'release':'ban',err?.name||'Error');
+   logger.error('[BOT] direct moderation failed',release?'release':'ban',err?.name||'Error');
    if(!logged)record(r,actor,msg,uid,name,release?'-내풀':'-벤',kicked?'강퇴 성공 / 벤 해제 미확인':'요청 실패 또는 결과 미확인');
    // Keep actual failures in the server/management logs; no public -내풀 failure notice.
    if(release){if(kicked&&!logged)onAction(r,uid,'kick');return null;}
@@ -127,7 +127,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
     await sendBan(r,n.userId,n.name);
    }else{await send(r,n.name+'님의 벤을 해제하였습니다.');delete state.notices[r+':'+log];save();}
    return true;
-  }catch(err){if(!logged)record(r,actor,msg,n.userId,n.name,cmd==='k'?'k (퇴장자 강퇴)':'u (벤 해제)','요청 실패 또는 결과 미확인');logger.error('[DUKE] moderation action failed',cmd,err?.name||'Error');await send(r,format('ADMIN',n.used?'처리 완료 후 알림 기록에 문제가 발생했습니다.':(cmd==='k'?'강퇴':'벤 해제')+' 요청 실패 또는 결과 미확인'));return true;}finally{locked.delete(targetKey);}
+  }catch(err){if(!logged)record(r,actor,msg,n.userId,n.name,cmd==='k'?'k (퇴장자 강퇴)':'u (벤 해제)','요청 실패 또는 결과 미확인');logger.error('[BOT] moderation action failed',cmd,err?.name||'Error');await send(r,format('ADMIN',n.used?'처리 완료 후 알림 기록에 문제가 발생했습니다.':(cmd==='k'?'강퇴':'벤 해제')+' 요청 실패 또는 결과 미확인'));return true;}finally{locked.delete(targetKey);}
  }
  return {register,handle,listAdmins:r=>[...(state.admins[r]||[])],role:(r,u,type)=>{if(u===id(botId()))return '봇 계정';if(Number(type)===1)return '방장';if(Number(type)===4)return '부방장';if((state.admins[r]||[]).includes(u))return '추가 관리자';return type!=null&&Number(type)===2?'일반':'확인 불가';},canManage:e=>{const r=id(e.roomId),a=id(e.userId),b=id(botId());return !!(r&&a&&b&&e.msg?.room?.isOpenChat===true&&(!allowedRooms||allowedRooms.has(r))&&allowed(e.msg,r,a,b));},noticeTarget:(r,log)=>{const n=state.notices[r+':'+log];return n?.bot===id(botId())&&n.roomId===r?{id:n.userId,name:n.name}:null;},recordLeave:data=>index({...data,kind:'leave'})};
 }
