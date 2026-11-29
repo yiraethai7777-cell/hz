@@ -203,6 +203,6 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    const on=v?v==='on':!enabled.has(r);set(r,on);record(r,e,'-홍금','홍보 금지 '+(on?'ON':'OFF'));return format('ADMIN','홍보 금지 : '+(on?'ON':'OFF'));
   }});
  }
- return {register,observe,resetRoom:r=>recent.delete(r),reset:()=>{generation++;recent.clear();}};
+ return {register,observe,setAll:(r,on)=>{if(enabled.has(r)!==on)set(r,on);if(financeEnabled.has(r)!==on)setFinance(r,on);recent.delete(r);},resetRoom:r=>recent.delete(r),reset:()=>{generation++;recent.clear();}};
 }
 module.exports={createChatHide,hasLink,classifyLinks};

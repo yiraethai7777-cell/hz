@@ -32,3 +32,12 @@ test('all enabled joined rooms are checked every 3 seconds without overlapping r
  at=3000;await Promise.all([watcher.tick(),watcher.tick()]);assert.deepEqual(calls,['1000','2000','1000','2000']);assert.equal(roomLists,2);assert.equal(max,1);
  watcher.stop();
 });
+
+test('failed room backs off independently and logs safe diagnostic reason',async()=>{
+ let at=0;const calls=[],logs=[];const w=createProfileWatch({now:()=>at,botId:()=> '9000',listRooms:async()=>['1000','2000'],fetchRoster:async r=>{calls.push(r);if(r==='1000')throw Object.assign(Error('roster unavailable'),{rosterCode:'CHATONROOM:status:-401'});return [{id:'3000',name:'회원'}];},send:async()=>{},logger:{error:(...a)=>logs.push(a)}});
+ w.setAll('1000',true);w.setAll('2000',true);
+ await w.tick();at=3000;await w.tick();at=6000;await w.tick();at=9000;await w.tick();
+ assert.deepEqual(calls,['1000','2000','1000','2000','2000','1000','2000']);
+ assert.match(logs.at(-1)[1],/CHATONROOM:status:-401/);assert.match(logs.at(-1)[1],/"retryMs":12000/);
+ w.stop();
+});

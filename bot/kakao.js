@@ -15,6 +15,7 @@ const {createUserInfo}=require('./manage/user-info');
 const {createActivity}=require('./manage/activity');
 const {createChatRanking}=require('./utility/chat-ranking');
 const {createProfileWatch}=require('./manage/profile-watch');
+const {createProfileRoster}=require('./manage/profile-roster');
 const {createDeleteWatch}=require('./manage/delete-watch');
 const {createGameAccounts}=require('./game/accounts');
 const {createQuiz}=require('./game/quiz');
@@ -49,7 +50,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const onPersist=key=>database?.mark(key);
  const audit=createManagementLog({dir:dataDir,onPersist});
  const power=createBotPower({dir:dataDir,onPersist,audit,botId:()=>id(client.userId),onChange:r=>{chatHide.resetRoom(r);watcher.resetRoom(r);deletion.resetRoom(r);quiz.cancel(r);typing.cancel(r);}});
- const modes=createRoomModes({dir:dataDir,onPersist,audit,botId:()=>id(client.userId),onManage:(r,on)=>{chatHide.resetRoom(r);membership.setAll(r,on);watcher.setAll(r,on);deletion.setAll(r,on);},onGame:(r,on)=>{if(!on){quiz.cancel(r);typing.cancel(r);}}});
+ const modes=createRoomModes({dir:dataDir,onPersist,audit,botId:()=>id(client.userId),onManage:(r,on)=>{chatHide.setAll(r,on);membership.setAll(r,on);watcher.setAll(r,on);deletion.setAll(r,on);},onGame:(r,on)=>{if(!on){quiz.cancel(r);typing.cancel(r);}}});
  const manageEnabled=r=>power.enabled(r)&&modes.manage(r),gameEnabled=r=>power.enabled(r)&&modes.game(r);
  const activity=createActivity({dir:dataDir,onPersist,allowedRooms:rooms,botId:()=>id(client.userId)});
  function recordBotSend(roomId,result){try{const room=client._buildRoomPayload(roomId);activity.sent(room,result,'봇');}catch(err){console.error('[BOT] bot chat count failed',err?.name||'Error');}}
@@ -73,10 +74,11 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const warnings=createWarnings({dir:dataDir,onPersist,audit,canManage:moderation.canManage,noticeTarget:moderation.noticeTarget,botId:()=>id(client.userId),fetchMessage:fetchDisplayMessage,getName:getDisplayName});
  const profileHistory=createProfileHistory({dir:dataDir,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),getName:getDisplayName,noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage});
  const membership=createMembership({getActivity:activity.get,onProfileObserved:profileHistory.observe,dir:dataDir,audit,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),send,onLeaveNotice:moderation.recordLeave,lookupProfile:lookupMembershipProfile});
+ const profileRoster=createProfileRoster(client);
  const watcher=createProfileWatch({onProfileObserved:profileHistory.observe,dir:dataDir,onPersist,audit,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),ready:()=>ready&&client.connected!==false,send,
   listRooms:async()=>{await client.getChatRooms();return client.getKnownChatRooms().filter(r=>client._buildRoomPayload(r.id).isOpenChat===true).map(r=>r.id);},
   lookupLinks:async ids=>{const urls=new Map();for(let i=0;i<ids.length;i+=10){const batch=ids.slice(i,i+10),res=await client._carriage.infoLink(batch);if(res?.status!==0)continue;for(const item of res.body?.ols||[]){const key=id(item.li);if(batch.includes(key)&&typeof item.lu==='string')urls.set(key,item.lu);}}return urls;},
-  fetchRoster:async r=>{const res=await client._carriage.chatOnRoom({chatId:r,token:0,opt:0});if(!res||res.status!=null&&Number(res.status)!==0||res.body?.status!=null&&Number(res.body.status)!==0)throw Error('roster unavailable');const list=res.body?.m??res.body?.members??res.body?.memberList??res.body?.memList;if(!Array.isArray(list)||!list.length)throw Error('invalid roster');client._cacheMembers(r,list);return list;}
+  fetchRoster:profileRoster.fetch
  });
  process.once('exit',()=>watcher.stop());
  const counter=createCounter({dir:dataDir,onPersist,deferMs:1000});

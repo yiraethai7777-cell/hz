@@ -13,7 +13,7 @@ function readMember(m){
  return {id:user,name:clean(m.nickName??m.nickname??m.name??m.profileName),profileType,profileId};
 }
 function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>true,ready=()=>true,listRooms,fetchRoster,lookupLinks=async()=>new Map(),onProfileObserved=()=>{},send,audit,onPersist=()=>{},now=Date.now,logger=console,intervalMs=3000,roomIntervalMs=3000}={}){
- const file=dir?path.join(dir,'profile-watch-settings.json'):null,settings=new Map(),baseline=new Map(),due=new Map(),versions=new Map();
+ const file=dir?path.join(dir,'profile-watch-settings.json'):null,settings=new Map(),baseline=new Map(),due=new Map(),versions=new Map(),failures=new Map();
  let busy=false,timer=null,joined=null,roomsAt=0,generation=0;
  if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data))if(id(r)&&(s?.nick===true||s?.profile===true))settings.set(r,{nick:s.nick===true,profile:s.profile===true});}catch(e){if(e.code!=='ENOENT')throw e;}}
  const get=r=>settings.get(r)||{nick:false,profile:false};
@@ -22,7 +22,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
   if(s.nick||s.profile)next.set(r,s);else next.delete(r);
   if(file){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(Object.fromEntries(next)),{mode:0o600});fs.renameSync(tmp,file);onPersist('profile-watch-settings.json');}
   settings.clear();for(const [key,val] of next)settings.set(key,val);
-  versions.set(r,(versions.get(r)||0)+1);baseline.delete(r);due.delete(r);joined=null;
+  versions.set(r,(versions.get(r)||0)+1);baseline.delete(r);due.delete(r);failures.delete(r);joined=null;
  }
  function register(core){
   for(const [name,kind,label] of [['닉변감지','nick','닉네임 변경 감지'],['프로필감지','profile','프로필 변경 감지']])core.register({name,section:'OWNER',description:label+' (on/off)',execute:e=>{
@@ -35,7 +35,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
   }});
   core.register({name:'감지설정',section:'MANAGEMENT',description:'닉네임·프로필 감지 설정 확인',execute:e=>format('ADMIN','닉네임 변경 감지 : '+(get(e.roomId).nick?'ON':'OFF')+'\n프로필 변경 감지 : '+(get(e.roomId).profile?'ON':'OFF'))});
  }
- function reset(){generation++;baseline.clear();due.clear();joined=null;roomsAt=0;}
+ function reset(){generation++;baseline.clear();due.clear();failures.clear();joined=null;roomsAt=0;}
  async function tick(){
   if(busy||!ready()||![...settings.keys()].some(isEnabled))return;busy=true;
   const gen=generation;
@@ -60,6 +60,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
     if(!Array.isArray(raw)||!raw.length)throw Error('invalid roster');
     const latest=new Map();
     for(const item of raw){const m=readMember(item);if(m&&m.id!==id(botId()))latest.set(m.id,m);}
+    failures.delete(room);
     if(!latest.size){baseline.delete(room);continue;}
     const prev=baseline.get(room),s=get(room),notices=[],profileChanges=[];
     if(prev)for(const [u,m] of latest){
@@ -98,13 +99,21 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
      await send(room,fold(summary,n.body),{mentions:[{userId:n.target.id,at:[1],len:name.length}]});
     }
     if(profileChanges.length>selected.length&&enabled())await send(room,'추가 프로필 변경 '+(profileChanges.length-selected.length)+'건 (이번 검사 알림 한도 초과)');
-   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[BOT] profile watch room failed',e?.name||'Error');}
+   }catch(e){
+    if(!enabled())continue;
+    const count=(failures.get(room)||0)+1;failures.set(room,count);
+    const limited=/(?:-401|429|rate.?limit)/i.test(String(e?.message||''));
+    const retry=Math.max(limited?60000:0,Math.min(120000,3000*2**Math.min(count-1,6)));
+    due.set(room,now()+retry);
+    // Only locally generated, bounded diagnostic codes; do not dump server payloads.
+    logger.error('[BOT] profile watch room failed',JSON.stringify({room,reason:e?.rosterCode||'watch-processing-error',retryMs:retry,failures:count}));
+   }
    }
   }catch(e){joined=null;logger.error('[BOT] profile watch failed',e?.name||'Error');}finally{busy=false;}
  }
  function start(){if(!timer){timer=setInterval(()=>void tick(),intervalMs);timer.unref?.();}}
  function stop(){if(timer)clearInterval(timer);timer=null;reset();}
- function resetRoom(r){versions.set(r,(versions.get(r)||0)+1);baseline.delete(r);due.delete(r);}
+ function resetRoom(r){versions.set(r,(versions.get(r)||0)+1);baseline.delete(r);due.delete(r);failures.delete(r);}
  return {register,tick,start,stop,reset,resetRoom,setAll:(r,on)=>set(r,'all',on)};
 }
 module.exports={createProfileWatch,readMember};
