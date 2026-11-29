@@ -50,6 +50,6 @@ function createActivity({dir,onPersist=()=>{},allowedRooms=null,botId=()=>'',now
   while(rooms.size>128){const r=[...rooms.keys()].find(k=>!dirty.has(k));if(!r)break;rooms.delete(r);}
  }
  const timer=folder?setInterval(flush,intervalMs):null;timer?.unref();
- return {chat,sent,member,moderation,list:r=>Object.entries(getRoom(r).users).filter(([u,row])=>permitted(r,u)&&Number.isSafeInteger(row.chats)&&row.chats>0).map(([id,row])=>({id,name:row.name||'',chats:row.chats})),get:(r,u)=>({...empty(),...getRoom(r).users[u]}),flush,close(){if(timer)clearInterval(timer);flush();}};
+ return {chat,sent,member,moderation,list:r=>Object.entries(getRoom(r).users).filter(([u,row])=>permitted(r,u)&&Number.isSafeInteger(row.chats)&&row.chats>0).map(([id,row])=>({id,name:id===String(botId())?'봇':row.name||'',chats:row.chats})),get:(r,u)=>({...empty(),...getRoom(r).users[u]}),flush,close(){if(timer)clearInterval(timer);flush();}};
 }
 module.exports={createActivity};

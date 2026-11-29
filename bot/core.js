@@ -2,7 +2,7 @@
 const {performance}=require('node:perf_hooks');
 const {createMetrics,createCounter}=require('./metrics');
 const PREFIX='-',VERSION=require('./package.json').version,LINE='━━━━━━━━━━━━━━',FOLD='\u200b'.repeat(1200);
-function format(section,body){return ''+section+'\n'+LINE+'\n'+body;}
+function format(section,body){return section+'\n'+LINE+'\n'+body;}
 function fold(summary,detail){return summary+FOLD+'\n\n'+detail;}
 function bar(p){if(!Number.isFinite(p))return '측정 대기';const n=Math.round(Math.min(100,Math.max(0,p))/10);return '▰'.repeat(n)+'▱'.repeat(10-n);}
 function uptime(seconds){return Math.floor(seconds/86400)+'일 '+Math.floor(seconds/3600)%24+'시간 '+Math.floor(seconds/60)%60+'분 '+seconds%60+'초';}

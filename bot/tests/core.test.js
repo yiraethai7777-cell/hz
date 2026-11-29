@@ -41,3 +41,5 @@ test('help lists developing commands separately without changing their original 
 });
 
 test('support room command returns exact link and appears in help',async()=>{const {core,messages}=setup();assert.equal(await core.handle(ev('-문의방')),true);assert.deepEqual(messages[0],['1','https://open.kakao.com/o/gfaV8HYi']);await core.handle(ev('-도움말'));assert.match(messages[1][1],/-문의방 : 공식 문의방 링크 확인/);});
+
+test('bot name is metadata only, not included in basic command replies',async()=>{const {core,messages}=setup();const name=require('../package.json').displayName;assert.ok(name);for(const c of ['-도움말','-핑','-봇정보','-봇상태','-문의방'])assert.equal(await core.handle(ev(c)),true);for(const [,body] of messages)assert.ok(!body.includes(name));});

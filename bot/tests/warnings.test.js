@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createWarnings}=require('../manage/warnings'),{createCore}=require('../core'),{tableFor}=require('../database');
 test('warnings: authorization, reason, ID, mention and reply, selective delete, persistence, room isolation',async()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duke-warning-'));try{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-warning-'));try{
   const out=[],logs=[],keys=[],send=async(r,t)=>out.push(t);
   const opts={dir,onPersist:k=>keys.push(k),audit:{record:r=>logs.push(r)},canManage:e=>e.userId==='5000',botId:()=> '9000',getName:(r,u)=>u==='3000'?'김 민준':'관리자',fetchMessage:async(r,l)=>({room:{id:r},message:{logId:l,type:1},sender:{id:'3000',name:'김 민준'}})};
   let core=createCore({send});createWarnings(opts).register(core);
@@ -23,6 +23,6 @@ test('warnings: authorization, reason, ID, mention and reply, selective delete, 
   await run('-경고내역 3000');assert.match(out.at(-1),/경고 번호 : 5/);
   await run('-경고삭제 3000 3');assert.match(out.at(-1),/이미 삭제/);
   await run('-경고내역 3000',{},'5000','2000');assert.match(out.at(-1),/누적 경고 : 0회/);
-  assert.equal(logs.length,8);assert.equal(keys.length,8);assert.equal(tableFor(keys[0]),'duke_warnings');
+  assert.equal(logs.length,8);assert.equal(keys.length,8);assert.equal(tableFor(keys[0]),'bot_warnings');
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
