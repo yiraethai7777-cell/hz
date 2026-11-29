@@ -76,3 +76,18 @@ test('leave notice with known name never waits on profile lookup; missing name s
  await m.handle('leave',event());assert.equal(calls,0);assert.equal(notices[0].userId,'20');assert.doesNotMatch(out.at(-1).t,/오픈프로필|채팅방 :|퇴장 기록/);
  await m.handle('leave',{...event(),message:{logId:'101'},members:[{id:'30',name:''}]});assert.equal(calls,1);assert.match(out.at(-1).t,/@캐시 이름님이 퇴장하셨습니다/);assert.doesNotMatch(out.at(-1).t,/open.kakao.com/);assert.equal(notices.at(-1).userId,'30');
 });
+
+test('multiple joins can send cached results while an unrelated lookup is pending, and save profile after send',async()=>{
+ const order=[],out=[];let finish;
+ const slow=new Promise(resolve=>{finish=resolve;});
+ const send=async(r,t)=>{out.push(t);order.push('send:'+t.split('님이')[0]);};
+ const m=createMembership({botId:()=> '10',send,lookupProfile:(r,u)=>u==='20'?slow:{url:'https://open.kakao.com/o/Fast',profileType:3},onProfileObserved:(r,u)=>order.push('save:'+u),getActivity:()=>({rejoins:2})});
+ m.setAll('1',true);
+ const pending=m.handle('join',{...event(),members:[{id:'20',name:'느린 회원'},{id:'30',name:'빠른 회원'}]});
+ assert.equal(out.length,1);
+ assert.match(out[0],/^@빠른 회원님이 입장하셨습니다/);
+ await Promise.resolve();assert.deepEqual(order.slice(0,2),['send:@빠른 회원','save:30']);
+ finish({url:'https://open.kakao.com/o/Slow',profileType:3});
+ assert.equal(await pending,2);
+ assert.match(out[1],/^@느린 회원님이 입장하셨습니다/);
+});

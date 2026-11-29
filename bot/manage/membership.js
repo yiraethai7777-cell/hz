@@ -7,7 +7,17 @@ function id(v){if(typeof v==='number'&&!Number.isSafeInteger(v))return null;cons
 function clean(v,fallback){const s=String(v??'').replace(/[\r\n\t\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim();return [...s].slice(0,80).join('')||fallback;}
 function validProfileLink(value){if(typeof value!=='string')return '';try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='open.kakao.com'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&/^\/o\/[A-Za-z0-9_-]+\/?$/.test(u.pathname)?u.href:'';}catch{return '';}}
 function profileResult(p){return {url:validProfileLink(typeof p==='string'?p:p?.url),type:p?.profileType!=null?Number(p.profileType):null,name:typeof p?.name==='string'?p.name:''};}
-async function resolveProfile(lookup,roomId,uid,timeoutMs,kind,event){let timer,partial=null;try{const p=await Promise.race([Promise.resolve().then(()=>lookup(roomId,uid,kind,event,p=>{partial=profileResult(p);})),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);})]);return p==null?(partial??profileResult(null)):profileResult(p);}catch{return partial??profileResult(null);}finally{clearTimeout(timer);}}
+function resolveProfile(lookup,roomId,uid,timeoutMs,kind,event){
+ let partial=null;
+ const fallback=()=>partial??profileResult(null);
+ try{
+  const value=lookup(roomId,uid,kind,event,p=>{partial=profileResult(p);});
+  if(!value||typeof value.then!=='function')return value==null?fallback():profileResult(value);
+  let timer;
+  return Promise.race([Promise.resolve(value),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs);})])
+   .then(p=>p==null?fallback():profileResult(p),fallback).finally(()=>clearTimeout(timer));
+ }catch{return fallback();}
+}
 function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>null,send,now=Date.now,logger=console,lookupProfile=async()=>'',profileTimeoutMs=600,onLeaveNotice=()=>{},onProfileObserved=()=>{},getActivity=()=>null,audit=null,onPersist=()=>{}}={}){
  if(typeof send!=='function')throw TypeError('send required');
  const file=dir?path.join(dir,'membership-settings.json'):null,settings=new Map(),seen=new Map();
@@ -36,30 +46,39 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
   const at=now(),local=new Set(),label=kind==='join'?'입장':'퇴장';
   for(const [key,t] of seen){if(at-t<60000)break;seen.delete(key);}
   let sent=0;
+  const jobs=[];
   for(const member of members){
    const uid=id(member?.id);if(!uid||uid===botId()||local.has(uid))continue;local.add(uid);
    const key=logId?roomId+':'+kind+':'+logId+':'+uid:null;
    if(key&&seen.has(key))continue;
    if(key){seen.set(key,at);while(seen.size>2048)seen.delete(seen.keys().next().value);}
-   const profile=kind==='join'||!clean(member?.name,'')?await resolveProfile(lookupProfile,roomId,uid,profileTimeoutMs,kind,event):profileResult(null),profileLink=profile.url;
+   jobs.push({member,uid,key});
+  }
+  const timestamp=joinDate.format(at);
+  async function notify({member,uid,key}){
+   if(!isEnabled(roomId)||!get(roomId)[kind])return;
+   const pending=kind==='join'||!clean(member?.name,'')?resolveProfile(lookupProfile,roomId,uid,profileTimeoutMs,kind,event):profileResult(null);
+   const profile=pending&&typeof pending.then==='function'?await pending:pending,profileLink=profile.url;
    const name=clean(member?.name||profile.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
    const summary='@'+name+'님이 '+label+'하셨습니다.';
    const options={mentions:[{userId:uid,at:[1],len:name.length}]};
-   if(!isEnabled(roomId)||!get(roomId)[kind])continue;
-   if(kind==='join'&&profileLink)onProfileObserved(roomId,uid,name,profileLink);
+   if(!isEnabled(roomId)||!get(roomId)[kind])return;
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
-   const detail=kind==='leave'?'아이디 : '+uid+'\n퇴장 시각 : '+joinDate.format(at)+' KST\n\n관리자 · 답장 k로 강퇴':[
+   const detail=kind==='leave'?'아이디 : '+uid+'\n퇴장 시각 : '+timestamp+' KST\n\n관리자 · 답장 k로 강퇴':[
     '━━━━━━━━━━━━━━━━',summary,'01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘',
     '닉네임　: '+name+'\n아이디　: '+uid+'\n오픈링크 : '+(profileLink||([1,2,4].includes(profile.type)?'없음':'확인 불가')),
     '02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬',
-    '입장 시각 : '+joinDate.format(at).replace(/-/g,'.')+'\n재입장　 : '+(rejoins===null?'확인 불가':rejoins+'회'),
+    '입장 시각 : '+timestamp.replace(/-/g,'.')+'\n재입장　 : '+(rejoins===null?'확인 불가':rejoins+'회'),
     ...(needsOpen?['오픈프로필로 변경해 주세요.']:[]),
     '━━━━━━━━━━━━━━━━',
    ].join('\n\n');
-   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(name+'님이 퇴장하셨습니다.',detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
+   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(name+'님이 퇴장하셨습니다.',detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});else if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
   }
+  // Bound fan-out; a slow lookup for one member must not delay another.
+  if(kind==='join'){let cursor=0;const worker=async()=>{while(cursor<jobs.length)await notify(jobs[cursor++]);};await Promise.all(Array.from({length:Math.min(4,jobs.length)},worker));}
+  else for(const job of jobs)await notify(job);
   return sent;
  }
  return {register,handle,setAll:(r,on)=>set(r,'all',on),activeCount:()=>[...settings.keys()].filter(isEnabled).length};

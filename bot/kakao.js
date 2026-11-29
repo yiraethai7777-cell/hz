@@ -38,6 +38,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  if(rooms&&!rooms.size)throw Error('Invalid test rooms');
  const {createClient}=require('../dist');
  const client=createClient({authPath,autoConnect:false,autoReconnect:true,debug:false});
+ client.fastMembershipEvents=true;
  let ready=false;
  let voiceAdapter;
  const send=async(roomId,body,opts)=>{const r=await client.chat.sendText(roomId,body,opts);if(r?.status!=null&&r.status!==0)throw Error('send failed');if(power.enabled(roomId))recordBotSend(roomId,r);return r;};
@@ -113,7 +114,8 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  });
  warnings.register(core);
  createProfilePhoto({botId:()=>id(client.userId),noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage,sendPhoto:async(r,f,opts)=>{const res=await client.sendPhoto(r,f,opts);if(res?.complete&&power.enabled(r))recordBotSend(r,res);return res;},lookup:async(r,u)=>{const res=await client._carriage?.member(r,[u]);if(!res||res.status!==0)return null;const members=res.body?.members??res.body?.memberList??res.body?.memList;if(!Array.isArray(members))return null;const m=members.find(v=>id(v.userId??v.id??v.memberId??v.user_id)===u);if(!m)return null;client._cacheMembers(r,[m]);return {name:getDisplayName(r,u),imageUrl:m.opi||m.originalProfileImageUrl||m.fpi||m.fullProfileImageUrl||m.pi||m.profileImageUrl||''};}}).register(core);
- async function lookupMembershipProfile(r,u,kind,event,partial){
+ const pendingProfileLinks=new Map();
+ function lookupMembershipProfile(r,u,kind,event,partial){
   const cached=client.getUserProfileSnapshot(r,u);
   const raw=event?.raw,feed=raw?.feed;
   const list=[...(Array.isArray(feed?.members)?feed.members:[]),feed?.member,...(Array.isArray(raw?.members)?raw.members:[]),raw?.member].filter(Boolean);
@@ -131,13 +133,24 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   if([1,2,4].includes(type))return profile;
   const entry=client._profileLinkUrls?.get(link);
   if(entry&&Date.now()-entry.checkedAt<300000)return {...profile,url:entry.url};
-  const res=await client._carriage.infoLink([link]);
-  if(res?.status!==0)return profile;
-  const links=res.body?.ols,current=Array.isArray(links)?links.find(v=>id(v.li)===link):null,url=current?.lu;
-  if(typeof url==='string'&&/^https:\/\/open\.kakao\.com\/o\/[A-Za-z0-9_-]+\/?$/.test(url)){
-   client._profileLinkUrls?.set(link,{url,checkedAt:Date.now()});return {...profile,url};
-  }
-  return profile;
+  return lookupProfileUrl(link).then(url=>({...profile,url}));
+ }
+ function lookupProfileUrl(link){
+  const entry=client._profileLinkUrls?.get(link);
+  if(entry&&Date.now()-entry.checkedAt<300000)return Promise.resolve(entry.url);
+  const carriage=client._carriage;
+  if(!carriage||!link)return Promise.resolve('');
+  const previous=pendingProfileLinks.get(link);
+  if(previous?.carriage===carriage)return previous.promise;
+  const promise=Promise.resolve().then(()=>carriage.infoLink([link])).then(res=>{
+   if(client._carriage!==carriage||res?.status!==0)return '';
+   const links=res.body?.ols,current=Array.isArray(links)?links.find(v=>id(v.li)===link):null,url=current?.lu;
+   if(typeof url==='string'&&/^https:\/\/open\.kakao\.com\/o\/[A-Za-z0-9_-]+\/?$/.test(url)){
+    client._profileLinkUrls?.set(link,{url,checkedAt:Date.now()});return url;
+   }
+   return '';
+  }).catch(()=> '').finally(()=>{if(pendingProfileLinks.get(link)?.promise===promise)pendingProfileLinks.delete(link);});
+  pendingProfileLinks.set(link,{carriage,promise});return promise;
  }
  const lookupCurrentProfile=async(r,u,partial)=>{
   const room=client._resolveChatId(r),res=await client._carriage?.member(room,[u]);
@@ -148,9 +161,9 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   client._cacheMembers(room,[m]);
   const profile={name:getDisplayName(room,u),imageUrl:m.opi||m.originalProfileImageUrl||m.fpi||m.fullProfileImageUrl||m.pi||m.profileImageUrl||'',memberType:m.mt??m.ut??m.userType??m.memberType??m.linkMemberType,profileType:m.ptp??m.profileType,profileLinkId:id(m.pli),url:''};
   if(typeof partial==='function')partial(profile);
-  const profileId=id(m.pli),type=Number(m.ptp??m.profileType);
+  const profileId=id(m.pli??m.profileLinkId),type=Number(m.ptp??m.profileType);
   if(!profileId||[1,2,4].includes(type))return profile;
-  if(typeof partial==='function'){const entry=client._profileLinkUrls?.get(profileId);if(entry&&Date.now()-entry.checkedAt<300000)return {...profile,url:entry.url};}
+  if(typeof partial==='function')return {...profile,url:await lookupProfileUrl(profileId)};
   try{
    const info=await client._carriage.infoLink([profileId]);
    if(info?.status===0){const links=info.body?.ols;const current=Array.isArray(links)?links.find(v=>id(v.li)===profileId):null;profile.url=current?.lu||'';if(typeof partial==='function'&&/^https:\/\/open\.kakao\.com\/o\/[A-Za-z0-9_-]+\/?$/.test(profile.url))client._profileLinkUrls?.set(profileId,{url:profile.url,checkedAt:Date.now()});}

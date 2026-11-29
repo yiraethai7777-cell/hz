@@ -95,6 +95,7 @@ export class KakaoForgeClient extends EventEmitter {
   reconnectMinDelayMs: number;
   reconnectMaxDelayMs: number;
   memberCacheTtlMs: number;
+  fastMembershipEvents?: boolean;
   memberRefreshIntervalMs: number;
   memberLookupTimeoutMs: number;
   pingIntervalMs: number;
@@ -1177,6 +1178,7 @@ export class KakaoForgeClient extends EventEmitter {
 
     this._cacheMembers(roomId, Array.isArray(body.members) ? body.members : []);
     let resolvedAction = action;
+    let memberFeed: any = null;
     let memberIds = extractPushMemberIds(body, packet.method);
     let nameMap = buildMemberNameMap(body);
     let actorId = extractActorIdFromPayload(body);
@@ -1188,6 +1190,7 @@ export class KakaoForgeClient extends EventEmitter {
       );
       const feed = extractFeedPayload(chatLog, attachmentsRaw);
       if (feed) {
+        memberFeed = feed;
         this._cacheMembers(roomId, Array.isArray(feed.members) ? feed.members : feed.member ? [feed.member] : []);
         const feedAction = this._resolveFeedAction(feed);
         if (feedAction) resolvedAction = feedAction;
@@ -1265,7 +1268,10 @@ export class KakaoForgeClient extends EventEmitter {
       }
     }
 
-    if (missingRoomName || missingActorName || missingMemberName) {
+    // The bot's membership notices do not need a room title or actor metadata.
+    // Only use the fast path for already verified open-chat room context.
+    const fastJoin = this.fastMembershipEvents === true && resolvedAction === 'join' && roomPayload.isOpenChat === true && memberIds.length > 0;
+    if (!fastJoin && (missingRoomName || missingActorName || missingMemberName)) {
       const roomInfo = this._chatRooms.get(roomKey) || {};
       const flags = resolveRoomFlags({ ...roomInfo, ...body, ...chatLog });
       if (flags.isOpenChat) {
@@ -1332,7 +1338,7 @@ export class KakaoForgeClient extends EventEmitter {
       actorName,
       memberIds,
       memberNameMap: nameMap,
-      raw: body,
+      raw: fastJoin && memberFeed ? { ...body, feed: memberFeed } : body,
     });
     this._emitMemberEvent(resolvedAction, event);
     return true;
@@ -2174,10 +2180,10 @@ export class KakaoForgeClient extends EventEmitter {
       await promise;
       return;
     }
-    await Promise.race([
-      promise,
-      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
-    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([promise, new Promise<void>(resolve => { timer = setTimeout(resolve, timeoutMs); })]);
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   _buildRoomNameFromMembers(chatId: number | string) {
