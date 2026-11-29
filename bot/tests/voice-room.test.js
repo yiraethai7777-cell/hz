@@ -5,7 +5,7 @@ const test = require('node:test');
 const { createCore } = require('../core');
 const { registerVoiceRoom } = require('../manage/voice-room');
 
-function setup(adapter, watchOpen = () => null, watchEnd = () => null) {
+function setup(adapter, watchOpen = () => null, watchEnd = () => null, getVoiceTime) {
   const replies = [];
   const core = createCore({
     allowedRooms: new Set(['1']),
@@ -18,6 +18,7 @@ function setup(adapter, watchOpen = () => null, watchEnd = () => null) {
     getAdapter: () => adapter,
     watchOpen,
     watchEnd,
+    getVoiceTime,
   });
   const run = (text, overrides = {}) => core.handle({ text, roomId: '1', userId: '2', ...overrides });
   return { replies, run };
@@ -75,4 +76,32 @@ test('unavailable operations return their status without sending requests', asyn
   assert.equal(replies.length, 5);
   for (const reply of replies) assert.doesNotMatch(reply, /VOX|WebRTC|Keepalive|규격|검증|패킷/i);
   for (const reply of replies) assert.match(reply, /개발 중/);
+});
+
+test('voice time uses confirmed timestamps and distinguishes unavailable state',async()=>{
+ const start=Date.parse('2026-11-29T12:30:00Z');
+ const active=setup(null,undefined,undefined,async r=>{assert.equal(r,'1');return {state:'active',startedAt:start,serverTime:true,elapsedMs:5072000};});
+ await active.run('-보룸시간');
+ assert.match(active.replies[0],/진행 중/);
+ assert.match(active.replies[0],/21:30:00/);
+ assert.match(active.replies[0],/1시간 24분 32초/);
+ assert.equal(await active.run('-보룸시간',{botOff:true}),false);
+ assert.equal(await active.run('-보룸시간',{manageOff:true}),false);
+ for(const [state,pattern] of [[{state:'unknown'},/상태를 확인할 수 없습니다/],[{state:'active'},/진행 시간 : 확인 불가/],[{state:'ended'},/진행 중인 보이스룸이 없습니다/],[{state:'observed',startedAt:start,serverTime:false,elapsedMs:1000},/현재 상태 미확인/]]){
+  const x=setup(null,undefined,undefined,async()=>state);await x.run('-보룸시간');assert.match(x.replies[0],pattern);
+ }
+});
+test('timing requires same confirmed call, preserves duplicate invite time, and does not leak coordinates',async()=>{
+ const {observe,getTiming}=require('../../shared/voice-room-join-info');
+ const roomId='987654321',callId='1234567890123456789',at=1795950000000;
+ const msg=(type,logId,call,time)=>({room:{id:roomId,isOpenChat:true},message:{type:52,logId},raw:{chatLog:{sendAt:time/1000,attachment:JSON.stringify({type,callId:call})}}});
+ const inspect=async()=>({ready:true,invitation:{roomId,callId,hostV4:'192.0.2.1',port:1234}});
+ assert.equal(observe(msg('vr_invite','1000',callId,at),at),true);
+ assert.equal(observe(msg('vr_invite','1001',callId,at+1000),at+1000),true);
+ const timing=await getTiming(null,roomId,{now:()=>at+5000,inspect});
+ assert.deepEqual(timing,{state:'active',startedAt:at,serverTime:true,elapsedMs:5000});
+ assert.deepEqual(await getTiming(null,roomId,{now:()=>at+5000,inspect:async()=>({ready:true,invitation:{roomId,callId:'222'}})}),{state:'active'});
+ assert.equal(observe(msg('vr_bye','1002','222',at+6000),at+6000),false);
+ assert.equal(observe(msg('vr_bye','1003',callId,at+7000),at+7000),true);
+ assert.deepEqual(await getTiming(null,roomId,{now:()=>at+8000,inspect:async()=>({ready:false,reason:'not-live'})}),{state:'ended'});
 });

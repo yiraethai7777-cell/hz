@@ -28,7 +28,7 @@ test('help lists developing commands separately without changing their original 
  await core.handle(ev('-도움말'));
  const detail=sent[0].split('[ 개발중 명령어 ]');
  assert.equal(detail.length,2);
- for(const name of ['보룸시작','보룸종료','보룸참가','진행자주기','진행자받기','스피커주기','스피커받기']){
+ for(const name of ['보룸시간','보룸시작','보룸종료','보룸참가','진행자주기','진행자받기','스피커주기','스피커받기']){
   assert(!detail[0].includes('-'+name));
   assert(detail[1].includes('-'+name));
  }

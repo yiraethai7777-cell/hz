@@ -107,6 +107,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   getAdapter:()=>voiceAdapter,
   watchOpen:r=>voiceEvents.watchOpen(client,r),
   watchEnd:(r,callId)=>voiceEvents.watchEnd(client,r,callId),
+  getVoiceTime:r=>voiceInvites.getTiming(client,r),
   fetchMessage:fetchDisplayMessage,
   inspectInvitation:async r=>voiceInvites.resolve(r) ? undefined : (await voiceInvites.inspectServerVoiceMeta(client,r)).invitation,
  });

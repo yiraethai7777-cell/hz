@@ -3,7 +3,7 @@
 const { resolveTarget } = require('./targets');
 
 function registerVoiceRoom(core, {
-  canManage, getAdapter, watchOpen, watchEnd, fetchMessage, inspectInvitation,
+  canManage, getAdapter, watchOpen, watchEnd, fetchMessage, inspectInvitation, getVoiceTime,
 }) {
   const pending = new Set();
   const register = (name, description, execute) => core.register({
@@ -25,6 +25,26 @@ function registerVoiceRoom(core, {
       }
     },
   });
+
+  core.register({name:'보룸시간',section:'MANAGEMENT',developing:true,description:'보이스룸 시작 시각 및 진행 시간 확인',async execute(event){
+    const reply=body=>event.format('VOICE',body);
+    if(!canManage(event))return reply('관리 권한이 없습니다.');
+    if(event.args.length)return reply('사용법 : -보룸시간');
+    try{
+      const state=await getVoiceTime?.(event.roomId);
+      if(state?.state==='ended')return reply('현재 진행 중인 보이스룸이 없습니다.');
+      if(state?.state==='ended-observed')return reply('마지막 보이스룸 종료 이벤트를 확인했습니다. 현재 개설 여부는 확인되지 않았습니다.');
+      if(!state||!['active','observed'].includes(state.state))return reply('현재 보이스룸 상태를 확인할 수 없습니다.');
+      const lines=['보이스룸 상태 : '+(state.state==='active'?'진행 중':'개설 감지 · 현재 상태 미확인')];
+      if(!Number.isFinite(state.startedAt)||!Number.isFinite(state.elapsedMs))return reply(lines.concat('시작 시각 : 확인 불가','진행 시간 : 확인 불가').join('\n'));
+      const timestamp=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(state.startedAt));
+      const seconds=Math.max(0,Math.floor(state.elapsedMs/1000));
+      const elapsed=Math.floor(seconds/3600)+'시간 '+Math.floor(seconds%3600/60)+'분 '+seconds%60+'초';
+      lines.push((state.serverTime?'개설 시각':'개설 감지 시각')+' : '+timestamp+' KST');
+      lines.push((state.state==='active'&&state.serverTime?'진행 시간':'감지 후 경과 시간')+' : '+elapsed);
+      return reply(lines.join('\n'));
+    }catch{return reply('보이스룸 시간을 확인할 수 없습니다.');}
+  }});
 
   register('보룸시작', '보이스룸 시작 [제목]', async ({ roomId, args }, adapter) => {
     const title = args.join(' ') || '보이스룸';

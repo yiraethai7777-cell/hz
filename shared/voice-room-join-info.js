@@ -39,7 +39,8 @@ function portNumber(value) {
     ? number : 0;
 }
 function messageTime(msg, now, maxAge=LIVE_REPLAY_MAX_AGE_MS) {
-  const value = msg?.raw?.chatLog?.sendAt ?? msg?.raw?.chatLog?.s;
+  const raw = msg?.raw?.chatLog ?? msg?.raw ?? {};
+  const value = raw.sendAt ?? raw.s;
   if (value == null) return now;
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return null;
@@ -61,23 +62,24 @@ function observe(msg, now = Date.now(), {fromHistory=false}={}) {
   const logId = positiveId(msg?.message?.logId ?? msg?.raw?.chatLog?.logId ?? msg?.logId);
   const sendAt = messageTime(msg, now,
     fromHistory?TTL_MS:LIVE_REPLAY_MAX_AGE_MS);
-  if(fromHistory && !(
-    msg?.raw?.chatLog?.sendAt!=null || msg?.raw?.chatLog?.s!=null
-  ))return false;
+  const raw = msg?.raw?.chatLog ?? msg?.raw ?? {};
+  const hasServerTime=raw.sendAt!=null||raw.s!=null;
+  if(fromHistory&&!hasServerTime)return false;
   if (!roomId || !logId || sendAt == null) return false;
   const attachment = attachmentObject(msg);
   if (!attachment || !['vr_invite', 'vr_bye'].includes(attachment.type)) return false;
   prune(now);
   const old = roomEvents.get(roomId);
   if (old && BigInt(logId) <= BigInt(old.logId)) return false;
+  const callId = positiveId(attachment.callId);
   if (attachment.type === 'vr_bye') {
+    if(old?.phase==='invite'&&old.callId&&callId&&old.callId!==callId)return false;
     // Tombstone prevents an older replayed invite from looking active.
     roomEvents.delete(roomId);
     roomEvents.set(roomId, { at: sendAt, logId, phase: 'ended', endpoint: null });
     return true;
   }
 
-  const callId = positiveId(attachment.callId);
   const ipv4 = typeof attachment.csIP === 'string' && isIP(attachment.csIP) === 4
     ? attachment.csIP : '';
   const ipv6 = typeof attachment.csIP6 === 'string' && isIP(attachment.csIP6) === 6
@@ -86,7 +88,9 @@ function observe(msg, now = Date.now(), {fromHistory=false}={}) {
   const endpoint = callId && (ipv4 || ipv6) && port
     ? { roomId, callId, hostV4: ipv4, hostV6: ipv6, port } : null;
   roomEvents.delete(roomId);
-  roomEvents.set(roomId, { at: sendAt, logId, phase: 'invite', endpoint });
+  const sameCall=old?.phase==='invite'&&callId&&old.callId===callId;
+  const start=sameCall?old.startedAt:Math.min(sendAt,now);
+  roomEvents.set(roomId, { at: sendAt, logId, phase: 'invite', endpoint, callId, startedAt:start, serverTime:sameCall?old.serverTime:hasServerTime });
   prune(now);
   return true;
 }
@@ -239,7 +243,7 @@ async function inspectServerVoiceMeta(client,roomId){
     if(!content||typeof content!=='object'||Array.isArray(content))
       return {ready:false,reason:'unsupported-voice-meta'};
     const live=content.liveon===true || content.liveon===1;
-    if(!live)return {ready:false,reason:'not-live'};
+    if(!live)return {ready:false,reason:content.liveon===false||content.liveon===0?'not-live':'unsupported-voice-meta'};
     const callId=positiveId(content.callId);
     const hostV4=typeof content.csIP==='string'&&isIP(content.csIP)===4?
       content.csIP:'';
@@ -263,6 +267,29 @@ async function inspectServerVoiceMeta(client,roomId){
   }
 }
 
+// Return timing metadata only, never call identifiers or connection coordinates.
+async function getTiming(client,roomId,{now=Date.now,inspect=inspectServerVoiceMeta}={}){
+ const id=positiveId(roomId);
+ if(!id)return {state:'unknown'};
+ let meta;try{meta=await inspect(client,id);}catch{meta=null;}
+ const at=now();prune(at);
+ const record=roomEvents.get(id);
+ if(meta?.reason==='not-live'){
+  if(record?.phase==='invite')roomEvents.set(id,{at,logId:record.logId,phase:'ended',endpoint:null});
+  return {state:'ended'};
+ }
+ if(meta?.ready===true&&meta.invitation?.roomId===id){
+  const call=positiveId(meta.invitation.callId);
+  if(call&&record?.phase==='invite'&&record.callId===call&&Number.isFinite(record.startedAt))
+   return {state:'active',startedAt:record.startedAt,serverTime:record.serverTime===true,elapsedMs:Math.max(0,at-record.startedAt)};
+  if(call)return {state:'active'};
+ }
+ if(record?.phase==='invite'&&Number.isFinite(record.startedAt))
+  return {state:'observed',startedAt:record.startedAt,serverTime:record.serverTime===true,elapsedMs:Math.max(0,at-record.startedAt)};
+ if(record?.phase==='ended')return {state:'ended-observed'};
+ return {state:'unknown'};
+}
+
 const installed = new WeakSet();
 function install(client) {
   if (!client || typeof client.on !== 'function') return false;
@@ -278,4 +305,4 @@ function install(client) {
   });
   return true;
 }
-module.exports = { observe, status, resolve, recover, inspectServerVoiceMeta, install, positiveId, portNumber, TTL_MS };
+module.exports = { observe, status, resolve, recover, inspectServerVoiceMeta, getTiming, install, positiveId, portNumber, TTL_MS };
