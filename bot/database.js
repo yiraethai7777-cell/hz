@@ -11,7 +11,8 @@ const FIXED={
  'room-modes.json':'bot_room_modes',
  'game-cooldowns.json':'bot_game_cooldowns',
  'link-filter-settings.json':'bot_link_filter_settings',
- 'link-filter-exemptions.json':'bot_link_filter_exemptions'
+ 'link-filter-exemptions.json':'bot_link_filter_exemptions',
+ 'finance-filter-settings.json':'bot_finance_filter_settings'
 };
 const TABLES=[...Object.values(FIXED),'bot_management_logs','bot_warnings','bot_activity','bot_game_accounts','bot_valorant_accounts','bot_quiz_history','bot_attendance','bot_profile_history','bot_hide_index'];
 function tableFor(key){return Object.hasOwn(FIXED,key)?FIXED[key]:/^hide-index\/[1-9]\d*\.json$/.test(key)?'bot_hide_index':/^management-logs\/[1-9]\d*\.json$/.test(key)?'bot_management_logs':/^warnings\/[1-9]\d*\.json$/.test(key)?'bot_warnings':/^activity\/[1-9]\d*\.json$/.test(key)?'bot_activity':/^game-accounts\/[1-9]\d*\.json$/.test(key)?'bot_game_accounts':/^valorant-accounts\/[1-9]\d*\.json$/.test(key)?'bot_valorant_accounts':/^quiz-history\/[1-9]\d*\.json$/.test(key)?'bot_quiz_history':/^attendance\/[1-9]\d*-\d{4}-(?:0[1-9]|1[0-2])\.json$/.test(key)?'bot_attendance':/^profile-history\/[1-9]\d*-[1-9]\d*\.json$/.test(key)?'bot_profile_history':null;}

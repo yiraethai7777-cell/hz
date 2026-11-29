@@ -4,9 +4,33 @@ const id=v=>typeof v==='number'&&!Number.isSafeInteger(v)?'':/^[1-9]\d*$/.test(S
 const {directMessageReference,mentions}=require('./targets');
 const MAX=50,ROOM_CAP=100;
 const hasLink=text=>typeof text==='string'&&/(?:https?:\/\/[^\s<>]+|\bwww\.[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:\/[^\s<>]*)?|(?:^|[\s(])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|kr|io|gg|co|me|app|dev|xyz|info|biz|tv|th|site|link)(?=$|[\s/:?#),.!]))/iu.test(text);
+// Parse links anywhere in a message without contacting the destination.
+const LINK_PATTERN=/(?:https?:\/\/[^\s<>"'\x60]+|(?<![\w.@:/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d{1,5})?(?:[/?#][^\s<>"'\x60]*)?)/giu;
+function classifyLinks(text){
+ const kinds=new Set();
+ if(typeof text!=='string')return kinds;
+ for(const m of text.matchAll(LINK_PATTERN)){
+  const token=m[0].replace(/[),.!;\]}>]+$/u,'');
+  let url;try{url=new URL(/^https?:\/\//i.test(token)?token:'https://'+token);}catch{continue;}
+  if(url.username||url.password||!['http:','https:'].includes(url.protocol))continue;
+  const host=url.hostname.toLowerCase().replace(/\.$/,'');
+  const domain=d=>host===d||host.endsWith('.'+d);
+  if(host==='open.kakao.com'&&/^\/o\/[a-z0-9_-]+(?:\/|$)/i.test(url.pathname))kinds.add('promotion');
+  if(['toss.im','tossbank.com','tossinvest.com','tosspayments.com','toss.onelink.me','lite.tiktok.com','kakaopay.com','pay.naver.com','kakaobank.com','kbanknow.com'].some(domain)||
+     (domain('tiktok.com')&&/^\/(?:lite|activity|invite|referral|reward)(?:\/|$)/i.test(url.pathname)))kinds.add('finance');
+ }
+ return kinds;
+}
 function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>true,canManage=()=>false,botId=()=>'',otherBotIds=[],listAdmins=()=>[],getRole,hide,loadHistory,fetchMessage,audit,logger=console,now=Date.now}={}){
  const file=dir?path.join(dir,'link-filter-settings.json'):null,enabled=new Set(),recent=new Map(),pending=new Set();
  if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));if(!Array.isArray(data))throw Error('invalid link filter settings');for(const r of data)if(id(r))enabled.add(r);}catch(e){if(e.code!=='ENOENT')throw e;}}
+ const financeFile=dir?path.join(dir,'finance-filter-settings.json'):null,financeEnabled=new Set();
+ if(financeFile)try{const data=JSON.parse(fs.readFileSync(financeFile,'utf8'));if(!Array.isArray(data)||data.some(r=>!id(r)))throw Error('invalid finance filter settings');for(const r of data)financeEnabled.add(id(r));}catch(e){if(e.code!=='ENOENT')throw e;}
+ function setFinance(r,on){
+  const next=new Set(financeEnabled);if(on)next.add(r);else next.delete(r);
+  if(financeFile){const tmp=financeFile+'.tmp';fs.writeFileSync(tmp,JSON.stringify([...next]),{mode:0o600});fs.renameSync(tmp,financeFile);onPersist('finance-filter-settings.json');}
+  financeEnabled.clear();for(const room of next)financeEnabled.add(room);
+ }
  const permitFile=dir?path.join(dir,'link-filter-exemptions.json'):null,exemptions=new Map();
  if(permitFile)try{
   const data=JSON.parse(fs.readFileSync(permitFile,'utf8'));
@@ -70,13 +94,20 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
   if(!permitted(r)||msg?.room?.isOpenChat!==true)return false;
   if(excluded().has(id(e.userId)))return false;
   const entry=remember(r,msg,e);
-  if(!entry||!enabled.has(r)||!hasLink(e.text))return false;
+  if(!entry||(!enabled.has(r)&&!financeEnabled.has(r)))return false;
   const {item}=entry,bot=id(botId());
-  if(!bot||item.user===bot||exempt(r,item.user)||listAdmins(r).includes(item.user)||[1,4].includes(Number(msg.sender?.type)))return false;
+  if(!bot||item.user===bot||listAdmins(r).includes(item.user)||[1,4].includes(Number(msg.sender?.type)))return false;
+  const kinds=classifyLinks(e.text);
+  // Promotion permission does not disable the independent finance filter.
+  const activeKind=()=>financeEnabled.has(r)&&kinds.has('finance')?'finance':enabled.has(r)&&kinds.has('promotion')&&!exempt(r,item.user)?'promotion':'';
+  if(!activeKind())return false;
   // A current membership lookup is required. Unknown roles are never hidden.
   let role;try{role=await getRole(r,item.user);}catch{return false;}
-  if(role!==2||!permitted(r)||!enabled.has(r)||item.user===id(botId())||exempt(r,item.user)||listAdmins(r).includes(item.user))return false;
-  if(await apply(r,item,()=>enabled.has(r)&&!excluded().has(item.user)&&!exempt(r,item.user)&&!listAdmins(r).includes(item.user))){record(r,{userId:bot,msg:{sender:{name:'봇'}}},'-홍금','링크 가리기',item);return true;}
+  if(role!==2||!permitted(r)||!activeKind()||excluded().has(item.user)||listAdmins(r).includes(item.user))return false;
+  let appliedKind='';
+  if(await apply(r,item,()=>{appliedKind=activeKind();return !!appliedKind&&!excluded().has(item.user)&&!listAdmins(r).includes(item.user);})){
+   record(r,{userId:bot,msg:{sender:{name:'봇'}}},appliedKind==='finance'?'-사행성':'-홍금','링크 가리기',item);return true;
+  }
   return false;
  }
  async function hideReply(r,e,anchor){
@@ -159,7 +190,13 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    const result='가리기 : '+ok+'개 / 이미 가림 : '+already+'개 / 미확인 : '+(n-ok-already)+'개';
    record(r,e,'-가리기 '+n,result);return format('ADMIN',result);
   }});
-  core.register({name:'홍금',section:'MANAGEMENT',description:'일반 사용자 링크 자동 가리기 (on/off)',execute:e=>{
+  core.register({name:'사행성',section:'MANAGEMENT',description:'금융·리워드 관련 링크 가리기 (on/off)',execute:e=>{
+   const r=id(e.roomId);if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
+   const v=e.args[0]?.toLowerCase();
+   if(e.args.length!==1||!['on','off'].includes(v))return format('ADMIN','사용법 : -사행성 on/off\n현재 상태 : '+(financeEnabled.has(r)?'ON':'OFF'));
+   const on=v==='on';setFinance(r,on);const result='사행성 링크 차단 : '+(on?'ON':'OFF');record(r,e,'-사행성',result);return format('ADMIN',result);
+  }});
+  core.register({name:'홍금',section:'MANAGEMENT',description:'카카오톡 오픈채팅방·오픈프로필 링크 가리기 (on/off)',execute:e=>{
    const r=id(e.roomId);if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    const v=e.args[0]?.toLowerCase();
    if(e.args.length>1||(v&&!['on','off'].includes(v)))return format('ADMIN','사용법 : -홍금 on/off');
@@ -168,4 +205,4 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
  }
  return {register,observe,resetRoom:r=>recent.delete(r),reset:()=>{generation++;recent.clear();}};
 }
-module.exports={createChatHide,hasLink};
+module.exports={createChatHide,hasLink,classifyLinks};
