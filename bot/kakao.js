@@ -14,7 +14,7 @@ const {createProfileHistory}=require('./utility/profile-history');
 const {createUserInfo}=require('./manage/user-info');
 const {createActivity}=require('./manage/activity');
 const {createChatRanking}=require('./utility/chat-ranking');
-const {createProfileWatch}=require('./manage/profile-watch');
+const {createProfileWatch,fetchProfileRoster}=require('./manage/profile-watch');
 const {createDeleteWatch}=require('./manage/delete-watch');
 const {createGameAccounts}=require('./game/accounts');
 const {createQuiz}=require('./game/quiz');
@@ -76,7 +76,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const watcher=createProfileWatch({onProfileObserved:profileHistory.observe,dir:dataDir,onPersist,audit,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),ready:()=>ready&&client.connected!==false,send,
   listRooms:async()=>{await client.getChatRooms();return client.getKnownChatRooms().filter(r=>client._buildRoomPayload(r.id).isOpenChat===true).map(r=>r.id);},
   lookupLinks:async ids=>{const urls=new Map();for(let i=0;i<ids.length;i+=10){const batch=ids.slice(i,i+10),res=await client._carriage.infoLink(batch);if(res?.status!==0)continue;for(const item of res.body?.ols||[]){const key=id(item.li);if(batch.includes(key)&&typeof item.lu==='string')urls.set(key,item.lu);}}return urls;},
-  fetchRoster:async r=>{const res=await client._carriage.chatOnRoom({chatId:r,token:0,opt:0});if(!res||res.status!=null&&Number(res.status)!==0||res.body?.status!=null&&Number(res.body.status)!==0)throw Error('roster unavailable');const list=res.body?.m??res.body?.members??res.body?.memberList??res.body?.memList;if(!Array.isArray(list)||!list.length)throw Error('invalid roster');client._cacheMembers(r,list);return list;}
+   fetchRoster:r=>fetchProfileRoster(client,r)
  });
  process.once('exit',()=>watcher.stop());
  const counter=createCounter({dir:dataDir,onPersist,deferMs:1000});
@@ -186,8 +186,8 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  };
  client.onLeave(onMemberDeparture);
  client.onKick(onMemberDeparture);
- client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.reset();quiz.reset();typing.reset();console.error('[BOT] connection error');});
- client.on('disconnect',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.reset();quiz.reset();typing.reset();});
+ client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();console.error('[BOT] connection error');});
+ client.on('disconnect',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();});
  client.onReady(()=>{
   try{voiceAdapter??=createBotVoiceAdapter(client);}
   catch{console.warn('[BOT] VOX adapter unavailable');}
