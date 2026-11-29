@@ -1989,7 +1989,10 @@ export class KakaoForgeClient extends EventEmitter {
 
     const delChatIds = Array.isArray(body.delChatIds) ? body.delChatIds : [];
     for (const id of delChatIds) {
-      this._chatRooms.delete(String(id));
+      const removedId = normalizeIdValue(id);
+      if (!removedId) continue;
+      this._chatRooms.delete(String(removedId));
+      this.emit('roomRemoved', String(removedId));
     }
 
     if (body.lastTokenId !== undefined) {

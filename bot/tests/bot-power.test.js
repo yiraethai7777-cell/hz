@@ -28,3 +28,21 @@ test('legacy OFF list cannot implicitly activate old or newly joined rooms',()=>
  try{fs.writeFileSync(path.join(dir,'bot-power.json'),JSON.stringify(['1000']));const p=createBotPower({dir});assert.equal(p.enabled('1000'),false);assert.equal(p.enabled('2000'),false);}
  finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('self leave and kick disable only the exact room and persist across rejoin and restart',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-departure-')),changes=[];
+ try{
+  const opts={dir,botId:()=> '90071992547409930',onChange:(...a)=>changes.push(a)};
+  let p=createBotPower(opts),core=createCore({send:async()=>{},canHandle:p.canHandle});p.register(core);
+  for(const r of ['1000','2000','3000'])await core.handle({text:'-봇켜기',userId:'90071992547409930',roomId:r,msg:{room:{id:r,isOpenChat:true}}});
+  assert.equal(p.memberDeparted({room:{id:'1000'},member:{ids:['8000']},actor:{id:'90071992547409930'}}),false);
+  assert.equal(p.enabled('1000'),true);
+  assert.equal(p.memberDeparted({room:{id:'1000'},member:{ids:['90071992547409930']}}),true);
+  assert.equal(p.memberDeparted({room:{id:'2000'},members:[{id:'90071992547409930'}]}),true);
+  assert.equal(p.departed('3000'),true);
+  assert.equal(p.departed('3000'),false);
+  p=createBotPower(opts);
+  for(const r of ['1000','2000','3000','4000'])assert.equal(p.enabled(r),false);
+  assert.deepEqual(changes.slice(-3),[['1000',false],['2000',false],['3000',false]]);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
