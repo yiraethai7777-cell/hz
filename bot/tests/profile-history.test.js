@@ -31,3 +31,18 @@ test('existing join, verified profile changes and authorized open link query fee
   await w.tick();at+=3000;rows=[{...rows[0],pli:'4001'}];await w.tick();await cmd('-옾링 3000');await cmd('-프로필로그 3000');assert.match(out.at(-1),/저장된 링크 : 3개/);assert.match(out.at(-1),/P4000/);assert.match(out.at(-1),/P4001/);assert.match(out.at(-1),/Manual/);
  }finally{w.stop();}
 });
+
+test('departed profile lookup uses only same-room saved history and resolves departure notice replies',async()=>{
+ const out=[],botId=()=> '9000';let calls=0,at=10000;
+ const send=async(r,t)=>out.push(t),noticeTarget=(r,l)=>r==='1000'&&l==='7000'?{id:'3000',name:'퇴장 회원'}:null;
+ const history=createProfileHistory({botId,noticeTarget});
+ history.observe('1000','3000','퇴장 회원','https://open.kakao.com/o/Saved');
+ const core=createCore({send});history.register(core);
+ createOpenProfileLink({botId,now:()=>at,noticeTarget,getSavedProfile:history.latest,isDeparted:(r,u)=>r==='1000'&&u==='3000',lookup:async()=>{calls++;return null;}}).register(core);
+ const run=(text,r='1000',extra={},type=1)=>core.handle({roomId:r,userId:'5000',text,msg:{room:{id:r,isOpenChat:true},sender:{type},...extra}});
+ await run('-옾링 3000');assert.match(out.at(-1),/최근 저장된 오픈프로필 링크/);assert.match(out.at(-1),/현재 링크는 확인되지 않았습니다/);assert.equal(calls,0);
+ at+=4000;await run('-옾링','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/o\/Saved/);assert.equal(calls,0);
+ await run('-프로필로그','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/저장된 링크 : 1개/);
+ at+=4000;await run('-옾링 3000','2000');assert.doesNotMatch(out.at(-1),/o\/Saved/);
+ at+=4000;await run('-옾링 3000','1000',{},2);assert.doesNotMatch(out.at(-1),/o\/Saved/);
+});

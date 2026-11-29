@@ -171,7 +171,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   return profile;
  };
  profileHistory.register(core);
- createOpenProfileLink({onProfileObserved:profileHistory.observe,botId:()=>id(client.userId),noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage,lookup:lookupCurrentProfile}).register(core);
+ createOpenProfileLink({getSavedProfile:profileHistory.latest,isDeparted:(r,u)=>activity.get(r,u).presence==='out',onProfileObserved:profileHistory.observe,botId:()=>id(client.userId),noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage,lookup:lookupCurrentProfile}).register(core);
  createUserId({botId:()=>id(client.userId),getName:getDisplayName,noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage}).register(core);
  createUserInfo({canManage:moderation.canManage,noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage,lookup:lookupCurrentProfile,role:moderation.role,getHistory:warnings.getHistory,getActivity:activity.get}).register(core);
  for(const method of ['BLIND','BLINDMSG','HIDEMSG','HIDE'])client.onPush(method,packet=>{if(ready)hideConfirmation.observePush(packet);});

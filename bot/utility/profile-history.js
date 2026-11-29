@@ -42,6 +42,11 @@ function createProfileHistory({dir,botId=()=>'',isEnabled=()=>true,allowedRooms=
   const detail='[ 오픈프로필 기록 ]\n\n'+rows.map((v,i)=>String((page-1)*PAGE+i+1)+'. '+date.format(v.at)+' KST\n'+v.url).join('\n\n')+'\n\n페이지 : '+page+' / '+pages+(page<pages?'\n다음 : -프로필로그 '+t.id+' '+(page+1):'')+'\n※ 같은 방에서 확인된 링크 · 최초 기록 시각';
   return fold(format('PROFILE',name+'님의 프로필 로그\n저장된 링크 : '+total+'개'),detail);
  }
- return {observe,register(core){core.register({name:'프로필로그',section:'OWNER',description:'이 방의 오픈프로필 링크 기록 조회 (멘션 / 아이디 / 답장)',execute});}};
+ function latest(r,u){
+  if(!id(r)||!id(u)||!isEnabled(r)||(allowedRooms&&!allowedRooms.has(r)))return null;
+  const data=load(r+'-'+u),row=data.links.at(-1);
+  return row?{name:data.name,url:row.url,at:row.at}:null;
+ }
+ return {observe,latest,register(core){core.register({name:'프로필로그',section:'OWNER',description:'이 방의 오픈프로필 링크 기록 조회 (퇴장자 포함, 멘션 / 아이디 / 답장)',execute});}};
 }
 module.exports={createProfileHistory};
