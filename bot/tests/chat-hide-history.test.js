@@ -29,7 +29,7 @@ test('manual hide uses old server history after restart with no local cache',asy
  assert.deepEqual(hidden,[log(3).logId,log(2).logId,log(1).logId]);
 });
 
-test('manual hide skips own bot and configured bot messages before counting five user messages',async()=>{
+test('manual hide includes own bot and configured bot messages in five previous messages',async()=>{
  const bot=(n,authorId)=>({...log(n),authorId});
  const {client}=mock([[log(1),log(2),bot(3,'10'),log(4),bot(5,'20'),log(6),bot(7,'10'),log(8),log(9),bot(10,'10')]]);
  client.userId='10';
@@ -38,10 +38,10 @@ test('manual hide skips own bot and configured bot messages before counting five
  mod.register(core);
  await core.handle({roomId:'1',userId:'10',text:'-가리기 5',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10',type:1},message:{logId:log(10).logId,type:1}}});
  assert.match(sent[0],/가리기 : 5개/);
- assert.deepEqual(hidden,[9,8,6,4,2].map(n=>log(n).logId));
+ assert.deepEqual(hidden,[9,8,7,6,5].map(n=>log(n).logId));
 });
 
-test('live user chats take priority over failing history and skip bot messages',async()=>{
+test('live chats including bots take priority over failing history',async()=>{
  const sent=[],hidden=[],core=createCore({send:async(r,t)=>sent.push(t)});
  let attempts=0,now=1000;
  const mod=createChatHide({canManage:()=>true,botId:()=> '10',otherBotIds:['20'],now:()=>now,loadHistory:async()=>{attempts++;throw Error('history unavailable')},hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0};}});
@@ -53,7 +53,7 @@ test('live user chats take priority over failing history and skip bot messages',
  now+=700000;
  const e=event(5,'10','-가리기 1');await mod.observe(e.msg,e);await core.handle(e);
  assert.equal(attempts,0);
- assert.deepEqual(hidden,[log(2).logId]);
+ assert.deepEqual(hidden,[log(4).logId]);
  assert.match(sent[0],/가리기 : 1개/);
  mod.reset();
  await core.handle(event(6,'10','-가리기 1'));
@@ -66,14 +66,24 @@ test('manual hide restores bounded identifier-only index after restart and fetch
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-hide-index-'));
  const sent=[],hidden=[],persist=[];
  const event=(n,user,text)=>({roomId:'1',userId:user,text,msg:{room:{id:'1',isOpenChat:true},sender:{id:user,type:2},message:{logId:log(n).logId,type:1,text}}});
- const make=()=>{const core=createCore({send:async(r,t)=>sent.push(t)});const mod=createChatHide({dir,onPersist:k=>persist.push(k),canManage:()=>true,botId:()=> '10',fetchMessage:async(r,l)=>{assert.equal(r,'1');assert.equal(l,log(2).logId);return event(2,'40','private text').msg;},loadHistory:async()=>{throw Error('unavailable')},hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0}}});mod.register(core);return {core,mod};};
+ const make=()=>{const core=createCore({send:async(r,t)=>sent.push(t)});const mod=createChatHide({dir,onPersist:k=>persist.push(k),canManage:()=>true,botId:()=> '10',fetchMessage:async(r,l)=>{assert.equal(r,'1');assert.equal(l,log(3).logId);return event(3,'10','private text').msg;},loadHistory:async()=>{throw Error('unavailable')},hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0}}});mod.register(core);return {core,mod};};
  try{
   const a=make();
   for(const [n,u] of [[1,'40'],[2,'40'],[3,'10']]){const e=event(n,u,'private text');await a.mod.observe(e.msg,e);}
   const data=JSON.parse(fs.readFileSync(path.join(dir,'hide-index','1.json'),'utf8'));
-  assert.deepEqual(data.map(x=>x.log),[log(1).logId,log(2).logId]);
+  assert.deepEqual(data.map(x=>x.log),[log(1).logId,log(2).logId,log(3).logId]);
   assert(!JSON.stringify(data).includes('private text'));assert(persist.includes('hide-index/1.json'));
   const b=make();await b.core.handle(event(4,'10','-가리기 1'));
-  assert.deepEqual(hidden,[log(2).logId]);assert.match(sent.at(-1),/가리기 : 1개/);
+  assert.deepEqual(hidden,[log(3).logId]);assert.match(sent.at(-1),/가리기 : 1개/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('manual hide indexes acknowledged bot text even without a message echo',async()=>{
+ const hidden=[],core=createCore({send:async()=>{}});
+ const mod=createChatHide({canManage:()=>true,botId:()=> '10',hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0};}});
+ mod.register(core);
+ mod.observeOutgoing({id:'1',isOpenChat:true},{status:0,body:{logId:log(1).logId}});
+ mod.observeOutgoing({id:'1',isOpenChat:true},{status:-1,body:{logId:log(2).logId}});
+ await core.handle({roomId:'1',userId:'10',text:'-가리기 1',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10'},message:{logId:log(3).logId,type:1}}});
+ assert.deepEqual(hidden,[log(1).logId]);
 });
