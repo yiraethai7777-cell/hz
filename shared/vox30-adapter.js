@@ -724,7 +724,7 @@ function createVox30Adapter({
         return await participant.join({roomId:id,invitation});
       }catch(error){
         const reason=['discovery-unavailable','endpoint-mismatch','tls-unavailable','login-timeout','login-failed','server-rejected','missing-response-code'].includes(error?.voxReason)?error.voxReason:'join-failed';
-        console.warn('[VOICE JOIN] failed '+JSON.stringify({reason,...(Number.isSafeInteger(error?.voxCode)?{code:error.voxCode}:{})}));
+        console.warn('[VOICE JOIN] failed '+JSON.stringify({reason,...(Number.isSafeInteger(error?.voxCode)?{code:error.voxCode}:{}),...(typeof error?.voxTlsCode==='string'&&/^[A-Z][A-Z0-9_]{1,63}$/.test(error.voxTlsCode)?{tlsCode:error.voxTlsCode}:{})}));
         return {requestAccepted:false,reason};
       }finally{running=false;}
     },
