@@ -115,3 +115,38 @@ test('normal hangup requires same-call server termination and refuses non-sole m
  result={soleModeratorRequired:true};await run('-보룸종료');assert.match(replies.at(-1),/유일한 진행자/);
  assert.equal(closed,3);
 });
+
+test('title change command enforces manager permissions and reports verified results',async()=>{
+ let result={requestAccepted:true,verified:true},calls=[];
+ const {run,replies}=setup({changeTitle:async x=>{calls.push(x);return result;}});
+ await run('-보룸제목변경 새 보이스룸',{userId:'3'});
+ await run('-보룸제목변경');
+ await run('-보룸제목변경 '+ '가'.repeat(41));
+ assert.equal(calls.length,0);
+ await run('-보룸제목변경 새 보이스룸');
+ assert.deepEqual(calls,[{roomId:'1',title:'새 보이스룸'}]);
+ assert.match(replies.at(-1),/보룸 제목을 변경하였습니다/);
+ result={requestAccepted:true,verified:false};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/변경 여부는 확인되지 않았습니다/);
+ result={moderatorRequired:true};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/진행자 권한이 필요합니다/);
+ result={noLocalSession:true};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/참여 중이 아닙니다/);
+});
+test('title change wire uses exact current call and full moderator roster, then checks title',async()=>{
+ const {changeVoiceRoomTitle}=require('../../shared/vox30-adapter');
+ const cases=[
+  {mods:['8'],expected:{moderatorRequired:true},methods:[12012]},
+  {mods:['2','8'],old:'new title',expected:{unchanged:true},methods:[12012]},
+  {mods:['2','8'],expected:{requestAccepted:true,verified:true},methods:[12012,12047,12012]},
+  {mods:['2'],after:'old',expected:{requestAccepted:true,verified:false},methods:[12012,12047,12012]},
+  {mods:['2'],authorized:false,expected:{requestAccepted:false},methods:[12012]},
+ ];
+ for(const c of cases){
+  const calls=[];let read=0;
+  const connection={requestExact:async(method,body)=>{
+   calls.push(method);assert.equal(String(body.userId),'2');assert.equal(String(body.callId),'3');assert.equal(Number(body.devType),4);
+   if(method===12047){assert.equal(body.title,'new title');return {resCode:0};}
+   return {members:{type:1,full:{moderators:c.mods.map(userId=>({userId}))}},vrInfo:{titleContext:read++===0?(c.old??'old'):(c.after??'new title')}};
+  }};
+  assert.deepEqual(await changeVoiceRoomTitle({connection,userId:'2',callId:'3',title:'new title',stillAuthorized:async()=>c.authorized!==false}),c.expected);
+  assert.deepEqual(calls,c.methods);
+ }
+});
