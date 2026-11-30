@@ -282,3 +282,18 @@ test('existing-room join uses authenticated current metadata endpoint without cr
  assert.equal(result.requestAccepted,true);
  assert.deepEqual(calls,[{host:'8.8.8.8',port:443}]);
 });
+
+test('VOX TLS handshake retains safe error code and requires certificate validation',async()=>{
+ const {EventEmitter}=require('node:events');
+ const {voxConnect}=require('../../shared/vox30-protocol');
+ const codec={frame(){},parse(){}};
+ for(const code of ['ERR_TLS_CERT_ALTNAME_INVALID','ECONNREFUSED','ECONNRESET']){
+  let options,destroyed=false;
+  const socket=new EventEmitter();socket.destroy=()=>{destroyed=true};
+  await assert.rejects(voxConnect({host:'8.8.8.8',port:443,servername:'kakao.com',codec,
+   tlsConnect(opts){options=opts;queueMicrotask(()=>socket.emit('error',Object.assign(Error('private detail'),{code})));return socket;}
+  }),error=>error.voxTlsCode===code&&!error.message.includes('private detail'));
+  assert.equal(options.rejectUnauthorized,true);
+  assert.equal(destroyed,true);
+ }
+});
