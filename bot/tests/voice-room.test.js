@@ -297,3 +297,18 @@ test('VOX TLS handshake retains safe error code and requires certificate validat
   assert.equal(destroyed,true);
  }
 });
+
+test('existing-room IP TLS omits SNI but retains Kakao hostname and CA validation',async()=>{
+ const {EventEmitter}=require('node:events');
+ const {voxConnect}=require('../../shared/vox30-protocol');
+ const socket=new EventEmitter();socket.destroy=()=>{};
+ let options;
+ await assert.rejects(voxConnect({host:'8.8.8.8',port:443,servername:'kakao.com',joinIpTls:true,codec:{frame(){},parse(){}},
+  tlsConnect(opts){options=opts;queueMicrotask(()=>socket.emit('error',Object.assign(Error('reset'),{code:'ECONNRESET'})));return socket;}
+ }),error=>error.voxTlsCode==='ECONNRESET');
+ assert.equal(options.rejectUnauthorized,true);
+ assert.equal(options.servername,undefined);
+ assert.equal(options.minVersion,'TLSv1.2');
+ assert.equal(options.checkServerIdentity('8.8.8.8',{subjectaltname:'DNS:kakao.com'}),undefined);
+ assert.equal(options.checkServerIdentity('8.8.8.8',{subjectaltname:'DNS:other.example'}).code,'ERR_TLS_CERT_ALTNAME_INVALID');
+});
