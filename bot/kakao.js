@@ -45,7 +45,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  client.fastMembershipEvents=true;
  let ready=false;
  let voiceAdapter;
- const send=async(roomId,body,opts)=>{const r=await client.chat.sendText(roomId,body,opts);if(r?.status!=null&&r.status!==0)throw Error('send failed');if(power.enabled(roomId))recordBotSend(roomId,r);return r;};
+ const send=async(roomId,body,opts)=>{const r=await client.chat.sendText(roomId,body,opts);if(r?.status!=null&&r.status!==0)throw Error('send failed');if(power.enabled(roomId)){recordBotSend(roomId,r);chatHide.observeOutgoing(client._buildRoomPayload(roomId),r);}return r;};
  const selfId=()=>id(client.userId);
  const getDisplayName=(r,u)=>id(u)===selfId()&&selfId()?'봇':client.getUserProfileSnapshot(r,u)?.name||'';
  const displayMessage=m=>m&&selfId()&&id(m.sender?.id??m.senderId)===selfId()?{...m,sender:{...m.sender,name:'봇'}}:m;
