@@ -99,6 +99,10 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const options=rendered.offset===null?undefined:{mentions:[...(actorName?[{userId:actorId,at:[1],len:actorName.length}]:[]),{userId:uid,at:[rendered.offset],len:name.length}]};
    const plainDeparture=actorName?actorName+'님이 '+name+'님을 강퇴하였습니다.':name+'님이 '+label;
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
+   if(kicked){
+    try{let result;try{result=await send(roomId,summary,options);}catch{result=await send(roomId,plainDeparture);}sent++;onLeaveNotice({roomId,userId:uid,name,result});}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed','kick',e?.name||'Error');}
+    return;
+   }
    if(custom){
     try{await send(roomId,summary,options);sent++;if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
     return;
