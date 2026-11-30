@@ -184,3 +184,22 @@ test('kick is distinct from voluntary leave, preserves details, and shares depar
  assert.match(out.at(-1),/^테스트 사용자님이 벤당하셨습니다/);
  assert.equal(notices.length,3);
 });
+
+test('kick notice includes confirmed actor and target mentions and preserves the actor in plain fallback',async()=>{
+ const out=[],notices=[];let reject=false;
+ const m=createMembership({botId:()=> '10',send:async(r,t,o)=>{if(reject&&o?.mentions)throw Error('mention rejected');out.push({t,o});},onLeaveNotice:n=>notices.push(n)});
+ m.setAll('1',true);
+ const e={...event(),actor:{id:'30',name:'관리자'}};
+ assert.equal(await m.handle('kick',e),1);
+ assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'@관리자님이 @테스트 사용자님을 강퇴하였습니다.');
+ assert.deepEqual(out.at(-1).o.mentions,[{userId:'30',at:[1],len:3},{userId:'20',at:['@관리자님이 @'.length],len:'테스트 사용자'.length}]);
+ assert.equal(notices.at(-1).userId,'20');
+ reject=true;
+ await m.handle('kick',{...e,message:{logId:'101'}});
+ assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'관리자님이 테스트 사용자님을 강퇴하였습니다.');
+ reject=false;
+ await m.handle('kick',{...e,actor:{id:'20',name:'테스트 사용자'},message:{logId:'102'}});
+ assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 벤당하셨습니다.');
+ await m.handle('leave',{...e,message:{logId:'103'}});
+ assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 퇴장하셨습니다.');
+});
