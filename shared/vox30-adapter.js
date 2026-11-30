@@ -687,6 +687,17 @@ function createVox30Adapter({
       if(providedInvitation?.source==='authenticated-chatinfo' &&
           providedInvitation.roomId===id) {
         const call=checkedId(providedInvitation.callId);
+        // Compare the existing server-delivered invite with current CHATINFO
+        // without logging identifiers or changing the chosen endpoint.
+        const sameCall=!!invitation&&invitation.roomId===id&&String(invitation.callId)===call;
+        console.info('[VOICE JOIN] endpoint comparison '+JSON.stringify({
+          cachedInvitePresent:!!invitation,
+          sameCall,
+          ...(sameCall?{
+            hostMatches:invitation.hostV4===providedInvitation.hostV4,
+            portMatches:invitation.port===providedInvitation.port,
+          }:{}),
+        }));
         if(providedInvitation.hostV4&&Number.isInteger(providedInvitation.port)&&providedInvitation.port>0){
           invitation=providedInvitation;
         }else{
