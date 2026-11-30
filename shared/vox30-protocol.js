@@ -749,8 +749,18 @@ async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,app
     throw Error('현재 보이스룸 접속 정보가 없습니다.');
   if(typeof oauthToken!=='string'||!oauthToken.trim()||typeof deviceUuid!=='string'||!deviceUuid.trim()||![1,2,3].includes(userType))
     throw Error('VOX 인증 정보가 유효하지 않습니다.');
-  const server=await getCallServer({cfg,chatId:id,entryHost,entryPort,codec,connect,appVer,transport});
-  if(server.host!==invitation.hostV4){const error=Error('VOX 초대 서버가 검색 결과와 일치하지 않습니다.');error.voxReason='endpoint-mismatch';throw error;}
+  // Existing call coordinates from a current authenticated CHATINFO response
+  // are distinct from the creation-service discovery endpoint. Never use a
+  // chat attachment alone as authority for a direct connection.
+  let server;
+  if(invitation.source==='authenticated-chatinfo'&&Number.isInteger(invitation.port)&&invitation.port>=1&&invitation.port<=65535){
+    server={host:invitation.hostV4,port:invitation.port};
+  }else{
+    try{server=await getCallServer({cfg,chatId:id,entryHost,entryPort,codec,connect,appVer,transport});}
+    catch(error){error.voxReason='discovery-unavailable';throw error;}
+    if(server.host!==invitation.hostV4){const error=Error('VOX 초대 서버가 검색 결과와 일치하지 않습니다.');error.voxReason='endpoint-mismatch';throw error;}
+  }
+  console.info('[VOICE JOIN] destination selected; source='+ (invitation.source==='authenticated-chatinfo'?'chatinfo':'discovery'));
   let conn,stage='tls-connect';
   try{
     conn=await connect({host:server.host,port:server.port,codec,...transport,
