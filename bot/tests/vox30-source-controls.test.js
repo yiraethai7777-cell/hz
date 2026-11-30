@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {controlVoiceRoom}=require('../../shared/vox30-adapter');
+const {controlVoiceRoom,updateRoomHands}=require('../../shared/vox30-adapter');
 
 function fixture(action,extra={},moderator=true){
   const calls=[];
@@ -53,4 +53,27 @@ test('source controls do not mutate after membership loss',async()=>{
   const f=fixture('notice',{content:'new',stillAuthorized:async()=>++checks<3});
   assert.equal((await controlVoiceRoom(f.request)).requestAccepted,false);
   assert.equal(f.calls.length,1);
+});
+
+test('source hand list includes server requestors even with no option bit',async()=>{
+  const f=fixture('hands');
+  const request=f.request.connection.requestExact;
+  f.request.connection.requestExact=async(...args)=>{
+    const reply=await request(...args);
+    if(args[0]===12012){reply.speakerRequestor=['3'];reply.members.full.listeners[0].option=0;}
+    return reply;
+  };
+  assert.deepEqual((await controlVoiceRoom(f.request)).members.map(m=>m.id),['3']);
+});
+test('hand event state is scoped to current call and supports cancellation',()=>{
+  const state={};
+  updateRoomHands(state,{callId:'9',event:11,target:'3'},'9');
+  assert.equal(state.requestors.has('3'),true);
+  updateRoomHands(state,{callId:'8',event:12,target:'3'},'9');
+  assert.equal(state.requestors.has('3'),true);
+  updateRoomHands(state,{callId:'9',event:12,target:'3'},'9');
+  assert.equal(state.requestors.has('3'),false);
+  updateRoomHands(state,{requestors:['3']},'9');
+  updateRoomHands(state,{requestors:[]},'9');
+  assert.equal(state.requestors.size,0);
 });
