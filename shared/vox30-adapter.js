@@ -79,6 +79,20 @@ async function readVoiceRoles(connection,userId,callId){
   }
   return roles;
 }
+// A normal departure is safe only if another moderator remains in this call.
+async function leaveVoiceRoom({connection,userId,callId,csId,roomId,stillAuthorized}){
+  const uid=checkedId(userId),call=checkedId(callId),id=checkedId(roomId);
+  if(typeof connection?.requestExact!=='function'||csId==null)return {unavailable:true};
+  const roles=await readVoiceRoles(connection,uid,call);
+  if(!roles||!roles.has(uid))return {roleUnconfirmed:true};
+  if(![...roles].some(([member,role])=>member!==uid&&role==='moderator'))
+    return roles.get(uid)==='moderator'?{soleModerator:true}:{roleUnconfirmed:true};
+  if(!await stillAuthorized())return {requestAccepted:false};
+  await connection.requestExact(11008,{...voiceIdentity(uid,call),csId:new I64(String(csId)==='0'?'0':checkedId(csId)),
+    reason:new I32(0),netType:new I32(2),chatId:new I64(id),csQosInfo:{},csSysInfo:{},arSdkInfo:{},appSumInfo:{},appQosInfo:{},appDetailInfo:{},
+    recInfo:{recSessionId:'',recordCount:new I32(0),recordDuration:new I64('0'),recordIds:{}}},{requireResCode:true});
+  return {requestAccepted:true};
+}
 async function grantVoiceRole({connection,userId,callId,targetUserId,role,stillAuthorized}){
   const target=checkedId(targetUserId),uid=checkedId(userId);
   if(!['moderator','speaker'].includes(role)||target===uid)return {invalidTarget:true};
@@ -554,6 +568,19 @@ function createVox30Adapter({
       }finally {running=false;}
     },
     // Local-only, room-scoped release. Never sends an unverified hangup.
+    async leave({roomId}={}){
+      const id=checkedId(roomId),current=active;
+      if(!current||current.chatId!==id)return {noLocalSession:true};
+      if(running)throw Error('다른 VOX 요청을 처리 중입니다.');
+      running=true;
+      try{
+        const stillAuthorized=async()=>active===current&&await verifyMembership({actorUserId:userId,chatId:id})===true&&active===current;
+        if(!await stillAuthorized())return {requestAccepted:false};
+        const result=await leaveVoiceRoom({connection:current.session.conn,userId,callId:current.session.callId,csId:current.session.csId,roomId:id,stillAuthorized});
+        if(result.requestAccepted===true&&active===current)await release(current,{graceful:true});
+        return {...result,localReleased:active!==current};
+      }finally{running=false;}
+    },
     async disconnect({roomId}={}) {
       const id=checkedId(roomId);
       const current=active;
@@ -705,4 +732,4 @@ function createVox30Adapter({
   };
 }
 
-module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles};
+module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles,leaveVoiceRoom};
