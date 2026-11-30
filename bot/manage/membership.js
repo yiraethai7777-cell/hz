@@ -27,8 +27,8 @@ function leaveDetail({uid,name,profile,stats,warningCount,at}){
  return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type,'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
 }
 const DEFAULT_JOIN='{닉네임}님이 입장하셨습니다.';
-function validTemplate(v){return typeof v==='string'&&v.length>0&&[...v].length<=200&&!/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(v)&&v.split('{닉네임}').length===2&&!/[{}]/u.test(v.replace('{닉네임}',''));}
-function renderJoin(template,name){const parts=template.split('{닉네임}');const left=parts[0].endsWith('@')?parts[0].slice(0,-1):parts[0];return {summary:left+'@'+name+parts[1],offset:left.length+1};}
+function validTemplate(v){return typeof v==='string'&&v.trim().length>0&&[...v].length<=1000&&!/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200c\u200e-\u200f\u202a-\u202e\u2066-\u2069]/u.test(v)&&v.split('{닉네임}').length<=2&&!/[{}]/u.test(v.replace('{닉네임}',''));}
+function renderJoin(template,name){const parts=template.split('{닉네임}');if(parts.length===1)return {summary:template,offset:null};const left=parts[0].endsWith('@')?parts[0].slice(0,-1):parts[0];return {summary:left+'@'+name+parts[1],offset:left.length+1};}
 function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>null,send,now=Date.now,logger=console,lookupProfile=async()=>'',profileTimeoutMs=600,onLeaveNotice=()=>{},onProfileObserved=()=>{},getActivity=()=>null,getLeaveActivity=()=>null,getLeaveProfile=()=>null,getLeaveWarningCount=()=>null,audit=null,onPersist=()=>{}}={}){
  if(typeof send!=='function')throw TypeError('send required');
  const file=dir?path.join(dir,'membership-settings.json'):null,settings=new Map(),seen=new Map();
@@ -47,12 +47,12 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
     set(e.roomId,kind,value==='on');audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-'+name+' '+value,result:label+' 알림 '+onoff(get(e.roomId)[kind])});return format('ADMIN',label+' 알림 : '+onoff(get(e.roomId)[kind]));
    }});
   }
-  core.register({name:'입장변경',section:'OWNER',description:'입장 문구 변경 ( {닉네임} 포함 / 초기화 )',execute:e=>{
+  core.register({name:'입장변경',section:'OWNER',description:'입장 문구 변경 (줄바꿈 지원 / {닉네임} 선택 / 초기화)',execute:e=>{
    if(!authorized(e))return format('ADMIN','방장, 부방장 및 봇 계정만 설정할 수 있습니다.');
    const r=id(e.roomId);if(!r||(allowedRooms&&!allowedRooms.has(r)))return format('ADMIN','설정할 수 없는 채팅방입니다.');
-   const value=e.text?.replace(/^-\s*입장변경(?:\s+|$)/u,'').trim()??e.args.join(' ');
+   const value=(e.text?.replace(/^-\s*입장변경(?:\s+|$)/u,'')??e.args.join(' ')).replace(/\r\n?/g,'\n').trim();
    if(!value)return format('ADMIN','사용법 : -입장변경 {닉네임}님 환영합니다!\n초기화 : -입장변경 초기화\n현재 문구 : '+(get(r).joinTemplate||DEFAULT_JOIN));
-   const reset=value==='초기화';if(!reset&&!validTemplate(value))return format('ADMIN','{닉네임}을 정확히 한 번 포함한 200자 이내의 한 줄 문구를 입력해 주세요.');
+   const reset=value==='초기화';if(!reset&&!validTemplate(value))return format('ADMIN','1,000자 이내의 문구를 입력해 주세요. 줄바꿈은 가능하며 {닉네임}은 최대 한 번 사용할 수 있습니다.');
    const next={...get(r)};if(reset)delete next.joinTemplate;else next.joinTemplate=value;save(r,next);
    audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-입장변경',result:reset?'기본 문구 복원':'입장 문구 변경'});
    return format('ADMIN',(reset?'입장 문구를 초기화했습니다.':'입장 문구를 변경했습니다.')+'\n\n'+(next.joinTemplate||DEFAULT_JOIN));
@@ -91,7 +91,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
    const rendered=kind==='join'?renderJoin(get(roomId).joinTemplate||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label+'하셨습니다.',offset:1};
    const summary=rendered.summary;
-   const options={mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
+   const options=rendered.offset===null?undefined:{mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
