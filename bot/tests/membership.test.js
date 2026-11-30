@@ -119,18 +119,20 @@ test('custom join message is room scoped, persisted while disabled, mentions exa
  let m=createMembership(opts),core=createCore({send});m.register(core);
  const cmd=(text,roomId='1',userId='10')=>core.handle({text,roomId,userId,msg:{room:{isOpenChat:true}}});
  await cmd('-입장변경 환영합니다, {닉네임}님!');
+ assert.equal(out.at(-1).t,'환영합니다, {닉네임}님!');
  await cmd('-입장변경 {닉네임}님 잘못된 문구','1','20');
  m.setAll('1',false);m=createMembership(opts);core=createCore({send});m.register(core);
  await cmd('-입장알림 on');await cmd('-입장알림 on','2');
  await m.handle('join',event());
- assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'환영합니다, @테스트 사용자님!');
+ assert.equal(out.at(-1).t,'환영합니다, @테스트 사용자님!');
  assert.deepEqual(out.at(-1).o.mentions,[{userId:'20',at:['환영합니다, @'.length],len:'테스트 사용자'.length}]);
- assert.match(out.at(-1).t,/아이디　: 20/);
+ assert.doesNotMatch(out.at(-1).t,/아이디　:|\u200b/);
  await m.handle('join',event('2'));assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
  await cmd('-입장변경 {닉네임} {닉네임}');assert.match(out.at(-1).t,/최대 한 번/);
  await cmd('-입장변경 초기화');
  await m.handle('join',{...event(),message:{logId:'101'}});
  assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
+ assert.match(out.at(-1).t,/아이디　: 20/);
  assert.ok(keys.every(k=>k==='membership-settings.json'));
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -144,9 +146,9 @@ test('custom welcome preserves multiline emoji and links without a nickname plac
   await core.handle({text:'-입장변경 '+text.replace(/\n/g,'\r\n'),roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
   m=createMembership(opts);m.setAll('1',true);
   await m.handle('join',event());
-  assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],text);
+  assert.equal(out.at(-1).t,text);
   assert.equal(out.at(-1).o,undefined);
-  assert.match(out.at(-1).t,/아이디　: 20/);
+  assert.doesNotMatch(out.at(-1).t,/아이디　:|\u200b/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
