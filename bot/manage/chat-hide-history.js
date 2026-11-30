@@ -4,13 +4,13 @@
 const id=v=>typeof v==='number'&&!Number.isSafeInteger(v)?'':/^[1-9]\d*$/.test(String(v??''))?String(v):'';
 const failure=code=>Object.assign(Error(code),{code});
 const compare=(a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0;
-async function previousChats(client,roomId,anchorId,count,{excludedUsers=[]}={}){
+async function previousChats(client,roomId,anchorId,count,{excludedUsers=[],includeOwn=false}={}){
  const room=id(roomId),anchor=id(anchorId);
  if(!room||!anchor||!Number.isInteger(count)||count<1||count>50)throw Error('invalid history request');
  if(!client?._carriage?.syncMsg)throw failure('HISTORY_UNAVAILABLE');
  let cur='0';
  const max=BigInt(anchor)<9223372036854775807n?(BigInt(anchor)+1n).toString():anchor;
- const excluded=new Set([client.userId,...excludedUsers].map(id).filter(Boolean));
+ const excluded=new Set([...(includeOwn?[]:[client.userId]),...excludedUsers].map(id).filter(Boolean));
  const selected=new Map();
  for(let page=0;page<30;page++){
   const res=await client._carriage.syncMsg({chatId:room,cur,max,cnt:100});
