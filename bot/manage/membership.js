@@ -21,10 +21,10 @@ function resolveProfile(lookup,roomId,uid,timeoutMs,kind,event){
 const dateText=at=>Number.isFinite(at)&&at>0?joinDate.format(at).replace(/-/g,'.'):'기록 없음';
 const countText=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ko-KR')+'회':'기록 없음';
 function stayText(start,end){if(!Number.isFinite(start)||start<=0||start>end)return '기록 없음';const m=Math.floor((end-start)/60000);return Math.floor(m/1440)+'일 '+Math.floor(m/60)%24+'시간 '+m%60+'분';}
-function leaveDetail({uid,name,profile,stats,warningCount,at}){
+function leaveDetail({uid,name,profile,stats,warningCount,at,kicked=false}){
  const type=profile.type===3||profile.url?'오픈프로필':[1,2,4].includes(profile.type)?'일반/기본 프로필':'기록 없음';
  const joined=stats?.presence==='out'?null:stats?.lastJoin;
- return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type+'\n오픈링크 : '+([1,2,4].includes(profile.type)?'없음':profile.url||'확인 불가'),'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
+ return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type+'\n오픈링크 : '+([1,2,4].includes(profile.type)?'없음':profile.url||'확인 불가'),'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n'+(kicked?'벤 시각　　: ':'퇴장 시각　: ')+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
 }
 const DEFAULT_JOIN='{닉네임}님이 입장하셨습니다.';
 function validTemplate(v){return typeof v==='string'&&v.trim().length>0&&[...v].length<=1000&&!/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200c\u200e-\u200f\u202a-\u202e\u2066-\u2069]/u.test(v)&&v.split('{닉네임}').length<=2&&!/[{}]/u.test(v.replace('{닉네임}',''));}
@@ -60,12 +60,13 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
   core.register({name:'입퇴장설정',section:'MANAGEMENT',description:'현재 방 입퇴장 알림 상태',execute:e=>{const s=get(e.roomId);return format('ADMIN','입장 알림 : '+onoff(s.join)+'\n퇴장 알림 : '+onoff(s.leave));}});
  }
  async function handle(kind,event){
+  const kicked=kind==='kick';if(kicked)kind='leave';
   if(kind!=='join'&&kind!=='leave')return 0;
   const roomId=id(event?.room?.id??event?.chatId);
   if(!roomId||!isEnabled(roomId)||event?.room?.isOpenChat!==true||(allowedRooms&&!allowedRooms.has(roomId))||!get(roomId)[kind])return 0;
   const members=Array.isArray(event.members)&&event.members.length?event.members:(event.member?.ids||[]).map((id,i)=>({id,name:event.member.names?.[i]}));
   const logId=id(event.message?.message?.logId??event.message?.logId??event.raw?.chatLog?.logId??event.raw?.logId);
-  const at=now(),local=new Set(),label=kind==='join'?'입장':'퇴장';
+  const at=now(),local=new Set(),label=kind==='join'?'입장하셨습니다.':kicked?'벤당하셨습니다.':'퇴장하셨습니다.';
   for(const [key,t] of seen){if(at-t<60000)break;seen.delete(key);}
   let sent=0;
   const jobs=[];
@@ -90,7 +91,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
    const custom=kind==='join'?get(roomId).joinTemplate:null;
-   const rendered=kind==='join'?renderJoin(custom||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label+'하셨습니다.',offset:1};
+   const rendered=kind==='join'?renderJoin(custom||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label,offset:1};
    const summary=rendered.summary;
    const options=rendered.offset===null?undefined:{mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
@@ -100,7 +101,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    }
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
-   const detail=kind==='leave'?leaveDetail({uid,name,profile,stats,warningCount,at}):[
+   const detail=kind==='leave'?leaveDetail({uid,name,profile,stats,warningCount,at,kicked}):[
     '━━━━━━━━━━━━━━━━',summary,'01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘',
     '닉네임　: '+name+'\n아이디　: '+uid+'\n오픈링크 : '+(profileLink||([1,2,4].includes(profile.type)?'없음':'확인 불가')),
     '02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬',
@@ -108,7 +109,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
     ...(needsOpen?['오픈프로필로 변경해 주세요.']:[]),
     '━━━━━━━━━━━━━━━━',
    ].join('\n\n');
-   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(name+'님이 퇴장하셨습니다.',detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});else if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
+   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(name+'님이 '+label,detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});else if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
   }
   // Bound fan-out; a slow lookup for one member must not delay another.
   if(kind==='join'){let cursor=0;const worker=async()=>{while(cursor<jobs.length)await notify(jobs[cursor++]);};await Promise.all(Array.from({length:Math.min(4,jobs.length)},worker));}
