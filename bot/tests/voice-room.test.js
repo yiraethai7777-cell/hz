@@ -252,3 +252,11 @@ test('authenticated speaker and moderator invitations are automatically accepted
  await p.receiveAuthenticatedInvitation({...invite(33),roomId:'1'});
  assert.equal(calls.length,2);
 });
+
+test('join failure messages distinguish missing current room, authorization and server rejection',async()=>{
+ let reason='membership-unconfirmed';
+ const {run,replies}=setup({status:async()=>({joinTrialAvailable:true}),join:async()=>({requestAccepted:false,reason})});
+ for(const [value,expected] of [['membership-unconfirmed','채팅방 참여 정보를'],['missing-call-id','접속 정보를'],['endpoint-mismatch','접속 정보가 일치하지'],['not-live','열린 보룸이 없습니다'],['server-rejected','참가 요청을 거절'],['login-timeout','응답 시간이 초과']]){
+  reason=value;await run('-보룸참가');assert.ok(replies.at(-1).includes(expected));
+ }
+});
