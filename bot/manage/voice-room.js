@@ -108,7 +108,8 @@ function registerVoiceRoom(core, {
     return '보룸 종료 요청을 처리하지 못했습니다.';
   });
 
-  register('보룸참가', '현재 방의 보이스룸에 봇 참가', async ({ roomId }, adapter) => {
+  register('보룸참가', '현재 방의 보이스룸에 봇 참가', async (event, adapter) => {
+    const {roomId}=event;
     const state = await adapter.status({ roomId });
     if(state.localActive)return '봇이 이미 보룸에 참여 중입니다.';
     if (!state.joinTrialAvailable) return '보룸 참가 기능은 개발 중입니다.';
