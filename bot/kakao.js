@@ -117,10 +117,10 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   fetchMessage:fetchDisplayMessage,
   inspectInvitation:async (r,event)=>{
     const cached=voiceInvites.resolve(r);
-    if(cached)return cached;
     const meta=await voiceInvites.inspectServerVoiceMeta(client,r);
     if(meta.ready)return meta.invitation;
     if(meta.reason==='not-live')return {unavailableReason:'not-live'};
+    if(cached)return cached;
     const reply=require('./manage/targets').directMessageReference(event?.msg);
     if(reply?.logId&&meta.live===true){
       try{
