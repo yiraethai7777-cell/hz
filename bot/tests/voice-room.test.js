@@ -191,3 +191,33 @@ test('source invitation requires authenticated matching recipient and explicit a
  assert.deepEqual(await p.acceptRole({roomId:'1',role:'moderator'}),{handled:true,verified:true,awaitingRoster:false});
  assert.equal(called,1);
 });
+
+test('voice departure command leaves only current room, respects management and sole moderator guard',async()=>{
+ let calls=0,result={requestAccepted:true,localReleased:true};
+ const {run,replies}=setup({leave:async x=>{calls++;assert.deepEqual(x,{roomId:'1'});return result;},stop:()=>assert.fail('must not end room'),disconnect:()=>assert.fail('must not disconnect without server approval')});
+ await run('-보룸퇴장',{userId:'3'});assert.equal(calls,0);
+ await run('-보룸퇴장 extra');assert.equal(calls,0);
+ await run('-보룸퇴장');assert.match(replies.at(-1),/보룸에서 퇴장하였습니다/);
+ result={soleModerator:true};await run('-보룸퇴장');assert.match(replies.at(-1),/유일한 진행자/);
+ result={noLocalSession:true};await run('-보룸퇴장');assert.match(replies.at(-1),/참여 중이 아닙니다/);
+});
+test('normal departure sends hangup only when another moderator remains and membership is verified',async()=>{
+ const {leaveVoiceRoom}=require('../../shared/vox30-adapter');
+ for(const c of [
+  {mods:['2'],listeners:['3'],expected:{soleModerator:true}},
+  {mods:['3'],listeners:['2'],expected:{requestAccepted:true},send:true},
+  {mods:['2','3'],listeners:[],expected:{requestAccepted:true},send:true},
+  {mods:[],listeners:['2'],expected:{roleUnconfirmed:true}},
+  {mods:['3'],listeners:[],expected:{roleUnconfirmed:true}},
+  {mods:['3'],listeners:['2'],authorized:false,expected:{requestAccepted:false}},
+ ]){
+  const calls=[];
+  const connection={requestExact:async(method,body,opts)=>{
+   calls.push(method);assert.equal(String(body.userId),'2');assert.equal(String(body.callId),'4');
+   if(method===11008){assert.equal(String(body.chatId),'1');assert.equal(String(body.csId),'0');assert.equal(opts.requireResCode,true);return {resCode:0};}
+   return {members:{type:1,full:{moderators:c.mods.map(userId=>({userId})),speakers:[],listeners:c.listeners.map(userId=>({userId}))}}};
+  }};
+  assert.deepEqual(await leaveVoiceRoom({connection,userId:'2',callId:'4',csId:'0',roomId:'1',stillAuthorized:async()=>c.authorized!==false}),c.expected);
+  assert.deepEqual(calls,c.send?[12012,11008]:[12012]);
+ }
+});
