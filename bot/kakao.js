@@ -185,12 +185,12 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  client.onJoin(event=>{if(ready&&power.enabled(id(event?.room?.id??event?.chatId))){activity.member('join',event);void membership.handle('join',event);}});
  const disableDepartedRoom=r=>{try{power.departed(id(r));}catch(err){console.error('[BOT] room power save failed',err?.name||'Error');}};
  client.on('roomRemoved',disableDepartedRoom);
- const onMemberDeparture=event=>{
+ const onMemberDeparture=(event,kind)=>{
   try{if(power.memberDeparted(event))return;}catch(err){console.error('[BOT] room power save failed',err?.name||'Error');return;}
-  if(ready&&power.enabled(id(event?.room?.id??event?.chatId))){void membership.handle('leave',event);activity.member('leave',event);}
+  if(ready&&power.enabled(id(event?.room?.id??event?.chatId))){void membership.handle(kind,event);activity.member('leave',event);}
  };
- client.onLeave(onMemberDeparture);
- client.onKick(onMemberDeparture);
+ client.onLeave(event=>onMemberDeparture(event,'leave'));
+ client.onKick(event=>onMemberDeparture(event,'kick'));
  client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();console.error('[BOT] connection error');});
  const onDisconnected=()=>{
   if(diagnostic&&connectedAt)console.log('[BOT CONNECTION DIAG]',JSON.stringify({event:'disconnected',uptimeMs:Date.now()-connectedAt}));
