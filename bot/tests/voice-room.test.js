@@ -273,3 +273,12 @@ test('voice metadata preserves exact unquoted 64-bit call ID',async()=>{
  assert.equal(observe({room:{id:'987655',isOpenChat:true},message:{type:52,logId:'987656'},raw:{chatLog:{sendAt:Math.floor(now/1000),attachment:'{"type":"vr_invite","callId":9223372036854775806,"csIP":"8.8.8.8","csPort":443}'}}},now),true);
  assert.equal(resolve('987655',now).callId,'9223372036854775806');
 });
+
+test('existing-room join uses authenticated current metadata endpoint without creation discovery',async()=>{
+ const {joinVoiceRoomControl}=require('../../shared/vox30-protocol');
+ const calls=[];
+ const conn={requestExact:async(method,body,opts)=>{assert.equal(method,11002);assert.equal(String(body.callId),'4');assert.equal(opts.requireResCode,true);return {resCode:0,callId:'4',csId:0}},close(){}};
+ const result=await joinVoiceRoomControl({cfg:{userId:'2'},chatId:'1',callId:'4',oauthToken:'test-fixture',deviceUuid:'test-fixture',appVer:'26.3.1',entryHost:'entry.test',invitation:{roomId:'1',callId:'4',hostV4:'8.8.8.8',port:443,source:'authenticated-chatinfo'},connect:async opts=>{calls.push({host:opts.host,port:opts.port});return conn}});
+ assert.equal(result.requestAccepted,true);
+ assert.deepEqual(calls,[{host:'8.8.8.8',port:443}]);
+});
