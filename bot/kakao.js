@@ -78,9 +78,10 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const profileHistory=createProfileHistory({dir:dataDir,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),getName:getDisplayName,noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage});
  const membership=createMembership({getActivity:activity.get,getLeaveActivity:activity.peek,getLeaveWarningCount:warnings.peekCount,getLeaveProfile:(r,u,e)=>lookupMembershipProfile(r,u,'leave',e),onProfileObserved:profileHistory.observe,dir:dataDir,audit,onPersist,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),send,onLeaveNotice:moderation.recordLeave,lookupProfile:lookupMembershipProfile});
  const watcher=createProfileWatch({onProfileObserved:profileHistory.observe,dir:dataDir,onPersist,audit,allowedRooms:rooms,isEnabled:manageEnabled,botId:()=>id(client.userId),ready:()=>ready&&client.connected!==false,send,
-  listRooms:async()=>{await client.getChatRooms();return client.getKnownChatRooms().filter(r=>client._buildRoomPayload(r.id).isOpenChat===true).map(r=>r.id);},
+  intervalMs:15000,roomIntervalMs:60000,largeRoomIntervalMs:180000,failureIntervalMs:120000,maxRoomsPerTick:1,resumeDelayMs:60000,
+  listRooms:()=>client.getKnownChatRooms().filter(r=>client._buildRoomPayload(r.id).isOpenChat===true).map(r=>r.id),
   lookupLinks:async ids=>{const urls=new Map();for(let i=0;i<ids.length;i+=10){const batch=ids.slice(i,i+10),res=await client._carriage.infoLink(batch);if(res?.status!==0)continue;for(const item of res.body?.ols||[]){const key=id(item.li);if(batch.includes(key)&&typeof item.lu==='string')urls.set(key,item.lu);}}return urls;},
-   fetchRoster:r=>fetchProfileRoster(client,r)
+   fetchRoster:r=>fetchProfileRoster(client,r,{requestSpacingMs:1000,allowFallback:false})
  });
  process.once('exit',()=>watcher.stop());
  const counter=createCounter({dir:dataDir,onPersist,deferMs:1000});
@@ -201,10 +202,10 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   try{voiceAdapter??=createBotVoiceAdapter(client);}
   catch{console.warn('[BOT] VOX adapter unavailable');}
   ready=true;connectedAt=Date.now();clearStability();
-  if(!diagnostic)watcher.start();
-  else{
-   console.log('[BOT CONNECTION DIAG] ready; background profile polling and SDK member refresh paused');
-   stabilityTimer=setTimeout(()=>{if(ready&&client.connected!==false)console.log('[BOT CONNECTION DIAG] connection sustained for 90000ms without background polling');},90000);
+  watcher.start();
+  if(diagnostic){
+   console.log('[BOT CONNECTION DIAG] ready; paced profile polling enabled; SDK member refresh paused');
+   stabilityTimer=setTimeout(()=>{if(ready&&client.connected!==false)console.log('[BOT CONNECTION DIAG] connection sustained for 90000ms with paced profile polling');},90000);
    stabilityTimer.unref?.();
   }
   console.log('[BOT] ready');
