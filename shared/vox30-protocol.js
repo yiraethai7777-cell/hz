@@ -780,7 +780,9 @@ async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,app
   // chat attachment alone as authority for a direct connection.
   let server;
   if(invitation.source==='authenticated-chatinfo'&&Number.isInteger(invitation.port)&&invitation.port>=1&&invitation.port<=65535){
-    server={host:invitation.hostV4,port:invitation.port};
+    // Temporary 443 trial for the current authenticated CHATINFO host only.
+    server={host:invitation.hostV4,port:443};
+    console.info('[VOICE JOIN] authenticated CHATINFO port trial=443');
   }else{
     try{server=await getCallServer({cfg,chatId:id,entryHost,entryPort,codec,connect,appVer,transport});}
     catch(error){error.voxReason='discovery-unavailable';throw error;}
