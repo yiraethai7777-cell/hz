@@ -6,8 +6,23 @@ function registerVoiceRoom(core, {
   canManage, getAdapter, watchOpen, watchEnd, fetchMessage, inspectInvitation, getVoiceTime,
 }) {
   const pending = new Set();
-  const register = (name, description, execute) => core.register({
-    name, description, section: 'MANAGEMENT', developing: true,
+  // Display the shorter input names in help while accepting legacy commands.
+  const inputNames={
+    보룸제목변경:'보룸제목',
+    보룸멤버:'보룸인원',
+    보룸손든사람:'보룸손목록',
+    보룸발언종료:'보룸발언반납',
+    보룸마이크켜기:'보룸마이크온',
+    보룸마이크끄기:'보룸마이크오프',
+    보룸손들기켜기:'보룸손허용',
+    보룸손들기끄기:'보룸손차단',
+    보룸상대마이크끄기:'보룸뮤트',
+    보룸공지변경:'보룸공지',
+  };
+  const register = (name, description, execute) => {
+    const primary=inputNames[name]??name;
+    const command={
+    name:primary, description, section: 'MANAGEMENT', developing: true,
     async execute(event) {
       const reply = body => event.format('VOICE', body);
       if (!canManage(event)) return reply('관리 권한이 없습니다.');
@@ -24,7 +39,10 @@ function registerVoiceRoom(core, {
         pending.delete(roomId);
       }
     },
-  });
+    };
+    core.register(command);
+    if(primary!==name)core.register({...command,name,hidden:true});
+  };
 
   core.register({name:'보룸시간',section:'MANAGEMENT',developing:true,description:'보이스룸 시작 시각 및 진행 시간 확인',async execute(event){
     const reply=body=>event.format('VOICE',body);
