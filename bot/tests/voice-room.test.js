@@ -18,6 +18,7 @@ function setup(adapter, watchOpen = () => null, watchEnd = () => null, getVoiceT
     getAdapter: () => adapter,
     watchOpen,
     watchEnd,
+    inspectInvitation:async()=>null,
     getVoiceTime,
   });
   const run = (text, overrides = {}) => core.handle({ text, roomId: '1', userId: '2', ...overrides });
@@ -154,12 +155,12 @@ test('title change wire uses exact current call and full moderator roster, then 
 test('source join and role commands report verified versus invitation-only results',async()=>{
  const calls=[],adapter={status:async()=>({joinTrialAvailable:true,speakerAutoAcceptAvailable:true,moderatorAutoAcceptAvailable:true}),join:async x=>{calls.push(['join',x.roomId]);return {requestAccepted:true,verified:true}},grantRole:async x=>{calls.push([x.role,x.targetUserId]);return {requestAccepted:true,verified:false}},acceptRole:async x=>{calls.push(['accept',x.role]);return {handled:true,verified:true}}};
  const {run,replies}=setup(adapter);
- // No invite discovery in the fixture, so test the explicit permission commands.
+ await run('-보룸참가');assert.match(replies.at(-1),/보룸에 참가하였습니다/);
  await run('-진행자수락');assert.match(replies.at(-1),/진행자 권한을 수락하였습니다/);
  await run('-스피커받기');assert.match(replies.at(-1),/스피커 권한을 수락하였습니다/);
- await run('-진행자주기 8');assert.match(replies.at(-1),/진행자 권한 초대를 보냈습니다/);
- await run('-스피커주기 9');assert.match(replies.at(-1),/스피커 권한 초대를 보냈습니다/);
- assert.deepEqual(calls,[['accept','moderator'],['accept','speaker'],['moderator','8'],['speaker','9']]);
+ await run('-진행자주기 8000');assert.match(replies.at(-1),/진행자 권한 초대를 보냈습니다/);
+ await run('-스피커주기 9000');assert.match(replies.at(-1),/스피커 권한 초대를 보냈습니다/);
+ assert.deepEqual(calls,[['join','1'],['accept','moderator'],['accept','speaker'],['moderator','8000'],['speaker','9000']]);
 });
 test('source role grants require current moderator and exact target role',async()=>{
  const {grantVoiceRole}=require('../../shared/vox30-adapter');
