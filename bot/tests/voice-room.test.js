@@ -260,3 +260,16 @@ test('join failure messages distinguish missing current room, authorization and 
   reason=value;await run('-보룸참가');assert.ok(replies.at(-1).includes(expected));
  }
 });
+
+test('voice metadata preserves exact unquoted 64-bit call ID',async()=>{
+ const {inspectServerVoiceMeta,observe,resolve}=require('../../shared/voice-room-join-info');
+ const content='{"liveon":1,"callId":9223372036854775806,"csIP":"8.8.8.8","csPort":443}';
+ const client={connected:true,_carriage:{chatInfo:async()=>({status:0,body:{chatMetas:[{type:16,content}]}})}};
+ const meta=await inspectServerVoiceMeta(client,'987654');
+ assert.equal(meta.ready,true);
+ assert.equal(meta.invitation.callId,'9223372036854775806');
+ assert.equal(meta.invitation.port,443);
+ const now=Date.now();
+ assert.equal(observe({room:{id:'987655',isOpenChat:true},message:{type:52,logId:'987656'},raw:{chatLog:{sendAt:Math.floor(now/1000),attachment:'{"type":"vr_invite","callId":9223372036854775806,"csIP":"8.8.8.8","csPort":443}'}}},now),true);
+ assert.equal(resolve('987655',now).callId,'9223372036854775806');
+});
