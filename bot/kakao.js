@@ -37,7 +37,11 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  const rooms=roomList?new Set(roomList.split(',').map(x=>x.trim()).filter(x=>id(x))):null;
  if(rooms&&!rooms.size)throw Error('Invalid test rooms');
  const {createClient}=require('../dist');
- const client=createClient({authPath,autoConnect:false,autoReconnect:true,debug:false});
+ const diagnostic=process.env.BOT_CONNECTION_DIAGNOSTIC==='1';
+ const client=createClient({authPath,autoConnect:false,autoReconnect:true,debug:false,...(diagnostic?{memberRefreshIntervalMs:0}:{})});
+ let connectedAt=0;
+ let stabilityTimer=null;
+ const clearStability=()=>{if(stabilityTimer)clearTimeout(stabilityTimer);stabilityTimer=null;};
  client.fastMembershipEvents=true;
  let ready=false;
  let voiceAdapter;
@@ -187,11 +191,23 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  client.onLeave(onMemberDeparture);
  client.onKick(onMemberDeparture);
  client.on('error',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();console.error('[BOT] connection error');});
- client.on('disconnect',()=>{ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();});
+ const onDisconnected=()=>{
+  if(diagnostic&&connectedAt)console.log('[BOT CONNECTION DIAG]',JSON.stringify({event:'disconnected',uptimeMs:Date.now()-connectedAt}));
+  connectedAt=0;clearStability();ready=false;hideConfirmation.reset();chatHide.reset();watcher.pause();quiz.reset();typing.reset();
+ };
+ client.on('disconnected',onDisconnected);
+ client.on('disconnect',onDisconnected);
  client.onReady(()=>{
   try{voiceAdapter??=createBotVoiceAdapter(client);}
   catch{console.warn('[BOT] VOX adapter unavailable');}
-  ready=true;watcher.start();console.log('[BOT] ready');
+  ready=true;connectedAt=Date.now();clearStability();
+  if(!diagnostic)watcher.start();
+  else{
+   console.log('[BOT CONNECTION DIAG] ready; background profile polling and SDK member refresh paused');
+   stabilityTimer=setTimeout(()=>{if(ready&&client.connected!==false)console.log('[BOT CONNECTION DIAG] connection sustained for 90000ms without background polling');},90000);
+   stabilityTimer.unref?.();
+  }
+  console.log('[BOT] ready');
    // Warm local snapshots outside the notification path; no network or DB reads.
    setImmediate(()=>{if(!ready)return;for(const room of client.getKnownChatRooms()){const r=id(room.id);if(!r||!manageEnabled(r))continue;try{activity.warm(r);warnings.warm(r);}catch(err){console.error('[BOT] leave cache warm failed',err?.name||'Error');}}});
  });
