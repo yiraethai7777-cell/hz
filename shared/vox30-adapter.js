@@ -309,6 +309,13 @@ function createVox30Adapter({
     }:null);
   const participant=require('./vox30-participation').createParticipationController({
     actorUserId:userId,joinTransport:joinDriver,manualOnly:false,
+    refreshOwnRole:sourceRoles?async({roomId,callId,actorUserId})=>{
+      const current=active;
+      if(!current||current.chatId!==roomId||String(current.session.callId)!==callId||actorUserId!==userId)return null;
+      if(await verifyMembership({actorUserId:userId,chatId:roomId})!==true||active!==current)return null;
+      const roles=await readVoiceRoles(current.session.conn,userId,callId);
+      return active===current?(roles?.get(userId)??null):null;
+    }:null,
     acceptSpeakerTransport:acceptSpeakerTransport||(sourceRoles?(x=>acceptSourceRole(x,'speaker')):null),
     acceptModeratorTransport:acceptModeratorTransport||(sourceRoles?(x=>acceptSourceRole(x,'moderator')):null),
   });
