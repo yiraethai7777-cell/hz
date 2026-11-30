@@ -1,7 +1,7 @@
 'use strict';
 
 const {
-  createCodec,createVoiceRoom,joinVoiceRoomTrial,discoverExistingCall,checkedId,validateTitle,integer,I32,I64,METHODS,
+  createCodec,createVoiceRoom,joinVoiceRoomTrial,joinVoiceRoomControl,discoverExistingCall,checkedId,validateTitle,integer,I32,I64,METHODS,
   heartbeatReplySummary,
 } = require('./vox30-protocol');
 
@@ -66,6 +66,33 @@ function sessionTerminationEvidence({elapsedMs,lastPongAgeMs,pingReplies,
 }
 
 
+function voiceIdentity(userId,callId){return {userId:new I64(checkedId(userId)),callId:new I64(checkedId(callId)),devType:new I32(4)};}
+async function readVoiceRoles(connection,userId,callId){
+  const response=await connection.requestExact(12012,voiceIdentity(userId,callId));
+  const members=response?.members;
+  if(!members||integer(members.type??0)!==1||!members.full||!Array.isArray(members.full.moderators))return null;
+  const roles=new Map();
+  for(const [group,role] of [['moderators','moderator'],['speakers','speaker'],['listeners','listener']]){
+    const rows=members.full[group]??[];
+    if(!Array.isArray(rows))return null;
+    for(const row of rows){const id=checkedId(row.userId);if(roles.has(id))return null;roles.set(id,role);}
+  }
+  return roles;
+}
+async function grantVoiceRole({connection,userId,callId,targetUserId,role,stillAuthorized}){
+  const target=checkedId(targetUserId),uid=checkedId(userId);
+  if(!['moderator','speaker'].includes(role)||target===uid)return {invalidTarget:true};
+  const roles=await readVoiceRoles(connection,uid,callId);
+  if(!roles)return {roleUnconfirmed:true};
+  if(roles.get(uid)!=='moderator')return {moderatorRequired:true};
+  if(!roles.has(target))return {invalidTarget:true};
+  if(roles.get(target)===role)return {unchanged:true};
+  if(roles.get(target)!==(role==='moderator'?'speaker':'listener'))return {invalidRole:true};
+  if(!await stillAuthorized())return {requestAccepted:false};
+  await connection.requestExact(role==='moderator'?12046:12045,{...voiceIdentity(uid,callId),destId:new I64(target)});
+  try{const updated=await readVoiceRoles(connection,uid,callId);return {requestAccepted:true,verified:updated?.get(target)===role};}
+  catch{return {requestAccepted:true,verified:false};}
+}
 // Port of the supplied VoiceRoom.update_room_content title path.
 // Use fresh full moderator roster and exact request correlation; verify title
 // from the response or another snapshot instead of assuming ACK means applied.
@@ -95,7 +122,7 @@ function createVox30Adapter({
   credentialsForRoom,rtcFactory,verifyMembership,connect,transport,appVer,userTypeForRoom=()=>1,
   // Only version-matched, independently verified drivers may be supplied.
   joinTransport=null,acceptSpeakerTransport=null,acceptModeratorTransport=null,
-  experimentalJoin=false,
+  experimentalJoin=false,sourceJoin=false,sourceRoles=false,
   // A version-matched, independently verified wire implementation is required.
   // No production hangup driver exists yet; unknown method numbers MUST NOT be sent.
   hangupTransport=null,sourceHangup=false,
@@ -121,21 +148,21 @@ function createVox30Adapter({
   const {ownRole}=require('./vox30-role-state');
   // This is deliberately NOT claimed as a verified join implementation.
   // The 11002 BSON trial only runs with an explicit environment opt-in.
-  const joinDriver=joinTransport || (experimentalJoin===true?
+  const joinDriver=joinTransport || (sourceJoin===true||experimentalJoin===true?
     async({roomId,actorUserId,invitation})=>{
       if(active||!invitation)throw Error('VOX 참가 대상 세션이 없습니다.');
       let peer=null,session=null;
       try{
-        peer=await rtcFactory({actorUserId,chatId:roomId,role:'listener'});
-        if(!peer||typeof peer.createOffer!=='function'||
-           typeof peer.applyAnswer!=='function'||typeof peer.close!=='function')
+        if(!sourceJoin)peer=await rtcFactory({actorUserId,chatId:roomId,role:'listener'});
+        if(!sourceJoin&&(!peer||typeof peer.createOffer!=='function'||
+           typeof peer.applyAnswer!=='function'||typeof peer.close!=='function'))
           throw Error('VOX WebRTC 오디오 참가 연결이 없습니다.');
-        const offer=await peer.createOffer();
-        session=await joinVoiceRoomTrial({
+        const offer=sourceJoin?null:await peer.createOffer();
+        session=await (sourceJoin?joinVoiceRoomControl:joinVoiceRoomTrial)({
           cfg,chatId:roomId,callId:invitation.callId,invitation,
           ...((await credentialsForRoom({actorUserId,chatId:roomId}))||{}),
           sdp:offer,appVer,entryHost,entryPort,codec,
-          userType:userTypeForRoom({chatId:roomId}),...(connect?{connect}:{}),
+          userType:sourceJoin?1:userTypeForRoom({chatId:roomId}),...(connect?{connect}:{}),
           transport:{
             ...transport,diagnosticActorUserId:userId,
             onPacket(packet) {
@@ -160,15 +187,17 @@ function createVox30Adapter({
             },
           },
         });
-        await peer.applyAnswer(session.remoteSdp);
+        if(!sourceJoin)await peer.applyAnswer(session.remoteSdp);
+        else peer={getState:()=>({connectionState:'new',audioTxMode:'receive-only'}),close:async()=>{}};
         if(active)throw Error('다른 보이스룸이 이미 활성화되어 있습니다.');
         const current={chatId:roomId,session,peer,timer:null,
           createdAt:Date.now(),pingReplies:0,joinedExisting:true};
         active=current;
         participant.activate({roomId,callId:session.callId});
         startKeepalive(current);
-        console.info('[VOICE VOX30] experimental join login accepted; roster/media unverified');
-        return {requestAccepted:true,verified:false};
+        let verified=false;
+        if(sourceJoin){try{const roles=await readVoiceRoles(session.conn,userId,session.callId);verified=roles?.has(userId)===true;}catch{}}
+        return {requestAccepted:true,verified};
       }catch(err){
         try{session?.conn.close();}catch{}
         try{await peer?.close();}catch{}
@@ -177,8 +206,41 @@ function createVox30Adapter({
     }:null);
   const participant=require('./vox30-participation').createParticipationController({
     actorUserId:userId,joinTransport:joinDriver,
-    acceptSpeakerTransport,acceptModeratorTransport,
+    acceptSpeakerTransport:acceptSpeakerTransport||(sourceRoles?(x=>acceptSourceRole(x,'speaker')):null),
+    acceptModeratorTransport:acceptModeratorTransport||(sourceRoles?(x=>acceptSourceRole(x,'moderator')):null),
   });
+  async function acceptSourceRole({roomId,callId,actorUserId},role){
+    const current=active;
+    if(!current||current.chatId!==roomId||String(current.session.callId)!==callId||actorUserId!==userId||running)return {requestAccepted:false};
+    running=true;
+    let peer=null;
+    try{
+      const conn=current.session.conn;
+      const roles=await readVoiceRoles(conn,userId,callId);
+      const own=roles?.get(userId);
+      if(!own||active!==current||await verifyMembership({actorUserId:userId,chatId:roomId})!==true||active!==current)return {requestAccepted:false};
+      if(own===role||own==='moderator')return {requestAccepted:true,verified:true};
+      const identity=voiceIdentity(userId,callId);
+      if(role==='moderator'){
+        if(own!=='speaker')return {requestAccepted:false};
+        await conn.requestExact(12031,identity);
+      }else{
+        if(own!=='listener')return {requestAccepted:false};
+        peer=await rtcFactory({actorUserId:userId,chatId:roomId,role:'speaker'});
+        const sdp=await peer.createOffer();
+        if(active!==current)return {requestAccepted:false};
+        const response=await conn.requestExact(12023,{...identity,defaultMicOnOff:new I32(1),voiceFilter:new I32(0),sdp:{sdp,sdpType:new I32(1),sdpUserId:new I64(userId)}});
+        if(response?.sdp){
+          await peer.applyAnswer(response.sdp);
+          if(active!==current)return {requestAccepted:false};
+          const old=current.peer;current.peer=peer;peer=null;
+          try{await old.close();}catch{}
+        }
+      }
+      try{const updated=await readVoiceRoles(conn,userId,callId);return {requestAccepted:true,verified:updated?.get(userId)===role};}
+      catch{return {requestAccepted:true,verified:false};}
+    }finally{if(peer)try{await peer.close();}catch{}running=false;}
+  }
   async function release(current,{graceful=false}={}) {
     if(active!==current)return;
     active=null;
@@ -199,7 +261,7 @@ function createVox30Adapter({
     // state. This receive-only peer has no outgoing video, filter or recording.
     const pingBody={
       userId:new I64(userId),
-      ...(csId==null?{}:{csId:new I64(checkedId(csId))}),
+      ...(csId==null?{}:{csId:new I64(String(csId)==='0'?'0':checkedId(csId))}),
       ...(callId==null?{}:{callId:new I64(checkedId(callId))}),
       devType:new I32(4),
       voiceFilter:new I32(0),
@@ -288,7 +350,7 @@ function createVox30Adapter({
         ...((()=>{
           const info=participant.status(id);
           return {joinAvailable:info.joinAvailable,
-            joinTrialAvailable:experimentalJoin===true,
+            joinTrialAvailable:sourceJoin===true||experimentalJoin===true,
             speakerAutoAcceptAvailable:info.speakerAutoAcceptAvailable,
             moderatorAutoAcceptAvailable:info.moderatorAutoAcceptAvailable,
             pendingRoles:info.pendingRoles,invitedRoles:info.invitedRoles};
@@ -422,6 +484,17 @@ function createVox30Adapter({
     // server termination. TLS FIN, 11009 server events and old 10004 examples
     // are not client hangup evidence. Keep RTP/PING active until the server
     // ends the call; callers verify same-call LOCO vr_bye before claiming success.
+    async grantRole({roomId,targetUserId,role}={}){
+      const id=checkedId(roomId),current=active;
+      if(!current||current.chatId!==id)return {noLocalSession:true};
+      if(running)throw Error('다른 VOX 요청을 처리 중입니다.');
+      running=true;
+      try{
+        const stillAuthorized=async()=>active===current&&await verifyMembership({actorUserId:userId,chatId:id})===true&&active===current;
+        if(!await stillAuthorized())return {requestAccepted:false};
+        return await grantVoiceRole({connection:current.session.conn,userId,callId:current.session.callId,targetUserId,role,stillAuthorized});
+      }finally{running=false;}
+    },
     async changeTitle({roomId,title}={}){
       const id=checkedId(roomId),current=active;
       if(!current||current.chatId!==id)return {noLocalSession:true};
@@ -597,7 +670,7 @@ function createVox30Adapter({
       }
       running=true;
       try{
-        if(!invitation&&experimentalJoin===true){
+        if(!invitation&&(sourceJoin===true||experimentalJoin===true)){
           const found=await discoverExistingCall({
             cfg,chatId:id,appVer,entryHost,entryPort,codec,
             ...(connect?{connect}:{}),transport:{
@@ -632,4 +705,4 @@ function createVox30Adapter({
   };
 }
 
-module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle};
+module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles};
