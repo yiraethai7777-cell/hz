@@ -114,6 +114,13 @@ function createMultiRoomAdapter({createAdapter,maxRooms=1,joinTrialEnabled=false
         return {roomId:id,disabled:true,serverEnded:false};
       return entry.adapter.experimentalStop({...request,roomId:id});
     },
+    async changeTitle(request={}){
+      ensureOpen();
+      const id=checkedId(request.roomId),item=sessions.get(id);
+      if(!item||item.phase!=='live')return {noLocalSession:true};
+      if(typeof item.adapter.changeTitle!=='function')return {unavailable:true};
+      return item.adapter.changeTitle({...request,roomId:id});
+    },
     async stop(request={}){
       ensureOpen();
       const id=checkedId(request.roomId);
