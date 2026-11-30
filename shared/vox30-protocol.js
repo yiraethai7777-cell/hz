@@ -597,6 +597,19 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         error.voxReason=packet.body.resCode==null&&packet.status===0?'missing-response-code':'server-rejected';
         if(packet.body.resCode!=null)error.voxCode=integer(packet.body.resCode);
         else if(packet.status!==0)error.voxCode=packet.status;
+        if(method===11002){
+          // Record numeric response evidence only; no IDs, tokens or raw body.
+          const numeric=(value)=>{try{const n=integer(value);return Number.isSafeInteger(n)?n:null;}catch{return null;}};
+          console.warn('[VOICE JOIN] response diagnostic '+JSON.stringify({
+            headerStatus:numeric(packet.status),
+            resCode:packet.body.resCode==null?null:numeric(packet.body.resCode),
+            reason:packet.body.reason==null?null:numeric(packet.body.reason),
+            resultCode:packet.body.resultCode==null?null:numeric(packet.body.resultCode),
+            errorCode:packet.body.errorCode==null?null:numeric(packet.body.errorCode),
+            errorMessagePresent:typeof packet.body.errorMessage==='string',
+            messagePresent:typeof packet.body.message==='string'
+          }));
+        }
         throw error;
       }
       return packet.body;
