@@ -321,3 +321,23 @@ test('current room metadata prefers explicit SSL endpoint over generic call port
  assert.equal(result.invitation.hostV4,'8.8.8.8');
  assert.equal(result.invitation.port,995);
 });
+
+test('role acceptance refreshes stale moderator state and requires current invitation',async()=>{
+ const {createParticipationController}=require('../../shared/vox30-participation');
+ let actual='listener',calls=0;
+ const p=createParticipationController({actorUserId:'2',
+  refreshOwnRole:async()=>actual,
+  acceptSpeakerTransport:async()=>{calls++;actual='speaker';return {requestAccepted:true,verified:true};}});
+ p.activate({roomId:'1',callId:'3'});
+ p.onRoster({method:12011,memberGroups:{moderators:{own:'present'}}},{roomId:'1',callId:'3'});
+ assert.equal(p.status('1').role,'moderator');
+ assert.equal((await p.acceptRole({roomId:'1',role:'speaker'})).reason,'no-authenticated-invitation');
+ assert.equal(p.status('1').role,'listener');
+ assert.equal(calls,0);
+ const result=await p.receiveAuthenticatedInvitation({authenticated:true,recipientUserId:'2',roomId:'1',callId:'3',role:'speaker'});
+ assert.equal(result.verified,true);
+ assert.equal(calls,1);
+ actual=null;
+ assert.equal((await p.acceptRole({roomId:'1',role:'speaker'})).reason,'role-unconfirmed');
+ assert.equal(calls,1);
+});
