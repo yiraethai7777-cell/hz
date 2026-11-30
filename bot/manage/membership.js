@@ -55,7 +55,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const reset=value==='초기화';if(!reset&&!validTemplate(value))return format('ADMIN','1,000자 이내의 문구를 입력해 주세요. 줄바꿈은 가능하며 {닉네임}은 최대 한 번 사용할 수 있습니다.');
    const next={...get(r)};if(reset)delete next.joinTemplate;else next.joinTemplate=value;save(r,next);
    audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-입장변경',result:reset?'기본 문구 복원':'입장 문구 변경'});
-   return format('ADMIN',(reset?'입장 문구를 초기화했습니다.':'입장 문구를 변경했습니다.')+'\n\n'+(next.joinTemplate||DEFAULT_JOIN));
+   return reset?format('ADMIN','입장 문구를 초기화했습니다.\n\n'+DEFAULT_JOIN):next.joinTemplate;
   }});
   core.register({name:'입퇴장설정',section:'MANAGEMENT',description:'현재 방 입퇴장 알림 상태',execute:e=>{const s=get(e.roomId);return format('ADMIN','입장 알림 : '+onoff(s.join)+'\n퇴장 알림 : '+onoff(s.leave));}});
  }
@@ -89,10 +89,15 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const profile=pending&&typeof pending.then==='function'?await pending:pending,profileLink=profile.url;
    const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
-   const rendered=kind==='join'?renderJoin(get(roomId).joinTemplate||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label+'하셨습니다.',offset:1};
+   const custom=kind==='join'?get(roomId).joinTemplate:null;
+   const rendered=kind==='join'?renderJoin(custom||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label+'하셨습니다.',offset:1};
    const summary=rendered.summary;
    const options=rendered.offset===null?undefined:{mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
+   if(custom){
+    try{await send(roomId,summary,options);sent++;if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
+    return;
+   }
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
    const detail=kind==='leave'?leaveDetail({uid,name,profile,stats,warningCount,at}):[
