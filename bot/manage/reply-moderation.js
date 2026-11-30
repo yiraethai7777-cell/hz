@@ -31,9 +31,14 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
 
  function allowed(msg,r,actor,bot){return actor===bot||[1,4].includes(Number(msg?.sender?.type))||(state.admins[r]||[]).includes(actor);}
  function safeName(name,uid){return String(name||uid).replace(/[\r\n\t\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,160)||uid;}
+ // Static suffix and saved notice identity: no profile or roster lookup.
+ const KICK_SUFFIX='님을 강퇴하였습니다.';
+ async function sendKick(r,uid,name){
+  name=safeName(name,uid);
+  return send(r,'@'+name+KICK_SUFFIX,{mentions:[{userId:uid,at:[1],len:name.length}]});
+ }
  async function sendBan(r,uid,name){
-  const body=fold(name+'님을 강퇴하였습니다.','━━━━━━━━━━━━━━\n[ 벤 해제 방법 ]\n\n이 메시지에 답장으로 u 입력 시 벤이 해제됩니다.\n(방장·부방장·추가 관리자)\n\n아이디 : '+uid+'\n━━━━━━━━━━━━━━');
-  const result=await send(r,body);
+  const result=await send(r,safeName(name,uid)+KICK_SUFFIX);
   if(!index({roomId:r,userId:uid,name,result,kind:'ban'}))logger.error('[BOT] missing ban notice log ID');
  }
  function record(r,actor,msg,uid,name,command,result){
@@ -103,31 +108,34 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
  }
  async function handle(msg,e){
   const r=id(e.roomId),actor=id(e.userId),bot=id(botId()),cmd=String(e.text??'').trim().toLowerCase();
-  if(!r||!actor||!bot||!isEnabled(r)||!['k','u'].includes(cmd)||msg?.room?.isOpenChat!==true||(allowedRooms&&!allowedRooms.has(r)))return false;
+  if(!r||!actor||!bot||!isEnabled(r)||cmd!=='k'||msg?.room?.isOpenChat!==true||(allowedRooms&&!allowedRooms.has(r)))return false;
   const log=replyReference(msg,bot),n=log?state.notices[r+':'+log]:null;
-  if(!n||n.bot!==bot||n.roomId!==r||n.kind!==(cmd==='k'?'leave':'ban')||n.used)return false;
-  if(n.kind==='leave'&&now()-n.at>7*86400000)return false;
+  if(!n||n.bot!==bot||n.roomId!==r||n.kind!=='leave'||n.used||now()-n.at>7*86400000)return false;
   if(!allowed(msg,r,actor,bot)){await send(r,format('ADMIN','관리 권한이 없습니다.'));return true;}
   if(n.userId===actor||n.userId===bot)return false;
   const targetKey=r+':'+n.userId;
   if(locked.has(targetKey))return true;
-  locked.add(targetKey);let logged=false;
+  locked.add(targetKey);
+  let kicked=false;
   try{
    if(n.used)return true;
-   const res=await (cmd==='k'?kick:unban)(r,n.userId);
-   if(cmd==='u'&&releaseAcknowledged(res)){
-    record(r,actor,msg,n.userId,n.name,'u (벤 해제)','벤 해제 요청 성공 / 목록 미확인');logged=true;
-    await send(r,n.name+'님의 벤 해제 요청이 완료되었습니다.');return true;
-   }
-   if(cmd==='k'?(res?.status!==0||res?.success===false||res?.ok===false):!releaseOK(res))throw Error('API unverified');
-   if(cmd==='k')onAction(r,n.userId,'kick');
-   record(r,actor,msg,n.userId,n.name,cmd==='k'?'k (퇴장자 강퇴)':'u (벤 해제)',cmd==='k'?'강퇴 요청 성공':'벤 해제 완료');logged=true;
-   n.used=true;save();
-   if(cmd==='k'){
-    await sendBan(r,n.userId,n.name);
-   }else{await send(r,n.name+'님의 벤을 해제하였습니다.');delete state.notices[r+':'+log];save();}
+   if(!kickOK(await kick(r,n.userId)))throw Error('API unverified');
+   kicked=true;n.used=true;
+   // Start the acknowledgement immediately, before synchronous audit / DB writes.
+   // The target is the stored bot-generated leave notice, not a new lookup.
+   try{await sendKick(r,n.userId,n.name);}
+   catch(err){logger.error('[BOT] kick mention notice failed',err?.name||'Error');}
    return true;
-  }catch(err){if(!logged)record(r,actor,msg,n.userId,n.name,cmd==='k'?'k (퇴장자 강퇴)':'u (벤 해제)','요청 실패 또는 결과 미확인');logger.error('[BOT] moderation action failed',cmd,err?.name||'Error');await send(r,format('ADMIN',n.used?'처리 완료 후 알림 기록에 문제가 발생했습니다.':(cmd==='k'?'강퇴':'벤 해제')+' 요청 실패 또는 결과 미확인'));return true;}finally{locked.delete(targetKey);}
+  }catch(err){
+   logger.error('[BOT] moderation action failed','k',err?.name||'Error');
+   await send(r,format('ADMIN','강퇴 요청 실패 또는 결과 미확인'));return true;
+  }finally{
+   try{
+    if(kicked){save();onAction(r,n.userId,'kick');}
+    record(r,actor,msg,n.userId,n.name,'k (퇴장자 강퇴)',kicked?'강퇴 요청 성공':'요청 실패 또는 결과 미확인');
+   }catch(err){logger.error('[BOT] kick audit failed',err?.name||'Error');}
+   finally{locked.delete(targetKey);}
+  }
  }
  return {register,handle,listAdmins:r=>[...(state.admins[r]||[])],role:(r,u,type)=>{if(u===id(botId()))return '봇 계정';if(Number(type)===1)return '방장';if(Number(type)===4)return '부방장';if((state.admins[r]||[]).includes(u))return '추가 관리자';return type!=null&&Number(type)===2?'일반':'확인 불가';},canManage:e=>{const r=id(e.roomId),a=id(e.userId),b=id(botId());return !!(r&&a&&b&&e.msg?.room?.isOpenChat===true&&(!allowedRooms||allowedRooms.has(r))&&allowed(e.msg,r,a,b));},noticeTarget:(r,log)=>{const n=state.notices[r+':'+log];return n?.bot===id(botId())&&n.roomId===r?{id:n.userId,name:n.name}:null;},recordLeave:data=>index({...data,kind:'leave'})};
 }
