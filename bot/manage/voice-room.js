@@ -98,11 +98,12 @@ function registerVoiceRoom(core, {
 
   register('보룸참가', '현재 방의 보이스룸에 봇 참가', async ({ roomId }, adapter) => {
     const state = await adapter.status({ roomId });
+    if(state.localActive)return '봇이 이미 보룸에 참여 중입니다.';
     if (!state.joinTrialAvailable) return '보룸 참가 기능은 개발 중입니다.';
     const invitation = await inspectInvitation(roomId);
     const result = await adapter.join({ roomId, invitation });
-    return result?.requestAccepted === true
-      ? '보룸 참가 요청을 보냈습니다. 참가 여부를 확인해 주세요.'
+    return result?.verified===true?'보룸에 참가하였습니다.':result?.requestAccepted === true
+      ? '보룸 참가 요청은 승인되었으나 참가 여부는 확인되지 않았습니다.'
       : '보룸 참가 요청을 처리하지 못했습니다.';
   });
 
@@ -113,19 +114,28 @@ function registerVoiceRoom(core, {
       const target = await resolveTarget({ msg, args, roomId, fetchMessage });
       if (!target) return '대상을 멘션하거나 대상 메시지에 답장해 주세요.';
       const result = await adapter.grantRole({ roomId, role, targetUserId: target.id });
-      return result?.requestAccepted === true
-        ? label + ' 권한 요청을 보냈습니다. 참가자 목록에서 권한을 확인해 주세요.'
+      if(result?.noLocalSession)return '봇이 현재 보룸에 참여 중이 아닙니다.';
+      if(result?.moderatorRequired)return '봇에게 보룸 진행자 권한이 필요합니다.';
+      if(result?.roleUnconfirmed)return '보룸 참가자 권한을 확인하지 못했습니다.';
+      if(result?.invalidTarget)return '같은 보룸의 다른 참가자를 지정해 주세요.';
+      if(result?.invalidRole)return '대상의 현재 역할에서는 해당 권한을 줄 수 없습니다.';
+      if(result?.unchanged)return '이미 '+label+' 권한을 가지고 있습니다.';
+      return result?.verified===true?label+' 권한을 부여하였습니다.':result?.requestAccepted === true
+        ? label + ' 권한 초대를 보냈습니다.'
         : label + ' 권한 요청을 처리하지 못했습니다.';
     });
-    register(label + '받기', '봇에 온 보이스룸 ' + label + ' 초대 수락', async ({ roomId }, adapter) => {
+    const accept=async ({ roomId }, adapter) => {
       const state = await adapter.status({ roomId });
       const available = role === 'moderator' ? state.moderatorAutoAcceptAvailable : state.speakerAutoAcceptAvailable;
       if (!available) return label + ' 권한 받기 기능은 개발 중입니다.';
+      if(state.role===role||state.role==='moderator')return '봇이 이미 '+label+' 권한을 가지고 있습니다.';
       const result = await adapter.acceptRole({ roomId, role });
-      return result?.handled
+      return result?.verified===true?label+' 권한을 수락하였습니다.':result?.handled
         ? label + ' 권한 수락 요청을 보냈습니다. 참가자 목록에서 권한을 확인해 주세요.'
         : '현재 수락할 수 있는 ' + label + ' 초대를 확인하지 못했습니다.';
-    });
+    };
+    register(label+'받기','봇에 온 보이스룸 '+label+' 초대 수락',accept);
+    register(label+'수락','봇에 온 보이스룸 '+label+' 초대 수락',accept);
   }
 }
 
