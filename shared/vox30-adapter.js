@@ -75,7 +75,7 @@ function createVox30Adapter({
   experimentalJoin=false,
   // A version-matched, independently verified wire implementation is required.
   // No production hangup driver exists yet; unknown method numbers MUST NOT be sent.
-  hangupTransport=null,
+  hangupTransport=null,sourceHangup=false,
   // Explicitly opt-in diagnostic only: NOT a verified server-side hangup.
   unsafeStopExperiment=false,
   // Explicit bot-account-only trial for the observed Windows internal code.
@@ -257,7 +257,7 @@ function createVox30Adapter({
       const same=active?.chatId===id;
       return {
         roomId:id,verified:false,statusKnown:false,
-        localSession:true,localActive:same,stopAvailable:canServerHangup,
+        localSession:true,localActive:same,stopAvailable:canServerHangup||sourceHangup===true,
         unsafeStopExperimentAvailable:unsafeStopExperiment===true && same,
         hangup10008TrialAvailable:hangup10008Trial===true && same,
         ...(same&&active?.session?.callId!=null
@@ -408,6 +408,24 @@ function createVox30Adapter({
       const callId=checkedId(current.session.callId);
       if(voiceRoomId!=null&&checkedId(voiceRoomId)!==callId)
         throw Error('다른 보이스룸 통화 ID로 종료할 수 없습니다.');
+      if(sourceHangup===true&&!canServerHangup){
+        if(running)throw Error('다른 VOX 요청을 처리 중입니다.');
+        running=true;
+        try{
+          const conn=current.session.conn;
+          if(typeof conn.requestExact!=='function'||current.session.csId==null)return {roomId:id,serverStopUnavailable:true};
+          const identity={userId:new I64(userId),callId:new I64(callId),devType:new I32(4)};
+          const roster=await conn.requestExact(12012,identity);
+          const members=roster?.members;
+          if(!members||integer(members.type)!==1||!Array.isArray(members.full?.moderators))return {roomId:id,roleUnconfirmed:true};
+          const moderators=members.full.moderators;
+          if(moderators.length!==1||String(moderators[0]?.userId??'')!==userId)return {roomId:id,soleModeratorRequired:true};
+          if(active!==current||!await verifyMembership({actorUserId:userId,chatId:id}))return {roomId:id,requestAccepted:false};
+          await conn.requestExact(11008,{...identity,csId:new I64(String(current.session.csId)==='0'?'0':checkedId(current.session.csId)),reason:new I32(0),netType:new I32(2),chatId:new I64(id),csQosInfo:{},csSysInfo:{},arSdkInfo:{},appSumInfo:{},appQosInfo:{},appDetailInfo:{},recInfo:{recSessionId:'',recordCount:new I32(0),recordDuration:new I64('0'),recordIds:{}}},{requireResCode:true});
+          if(active===current)await release(current,{graceful:true});
+          return {roomId:id,requestAccepted:true,closed:false,verified:false,localReleased:active!==current};
+        }finally{running=false;}
+      }
       if(!canServerHangup){
         console.warn('[VOICE VOX30] verified hangUp wire unavailable; retained creator session');
         return {roomId:id,closed:false,verified:false,
