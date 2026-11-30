@@ -512,10 +512,16 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
   });
   try {
     await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{cleanup();reject(Error('VOX TLS 연결 시간 초과'));},timeoutMs);
+      function tlsFailure(message,code){
+        const error=Error(message);
+        // Record only bounded error codes, never certificate names, addresses or credentials.
+        error.voxTlsCode=typeof code==='string'&&/^[A-Z][A-Z0-9_]{1,63}$/.test(code)?code:'TLS_UNKNOWN';
+        return error;
+      }
+      const timer=setTimeout(()=>{cleanup();reject(tlsFailure('VOX TLS 연결 시간 초과','ETIMEDOUT'));},timeoutMs);
       function onConnect(){cleanup();socket.authorized===false?
-          reject(Error('VOX TLS 인증서 검증 실패')):resolve();}
-      function onError(){cleanup();reject(Error('VOX TLS 연결 실패'));}
+          reject(tlsFailure('VOX TLS 인증서 검증 실패',socket.authorizationError||'TLS_CERT_UNAUTHORIZED')):resolve();}
+      function onError(error){cleanup();reject(tlsFailure('VOX TLS 연결 실패',error?.code||socket.authorizationError||'TLS_SOCKET_CLOSED'));}
       function cleanup(){clearTimeout(timer);socket.removeListener('secureConnect',onConnect);
         socket.removeListener('error',onError);socket.removeListener('close',onError);}
       socket.once('secureConnect',onConnect);
