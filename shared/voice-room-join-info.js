@@ -4,6 +4,7 @@
 // This is only the endpoint-discovery part of a standalone VOX joiner.
 // It does not authenticate, send VOX packets, join, or retain media data.
 const { isIP } = require('node:net');
+const JSONExact=require('lossless-json');
 const { attachmentObject } = require('./voice-room-observer');
 
 // A live VOX room can last up to 48 hours, not five minutes.
@@ -66,12 +67,18 @@ function observe(msg, now = Date.now(), {fromHistory=false}={}) {
   const hasServerTime=raw.sendAt!=null||raw.s!=null;
   if(fromHistory&&!hasServerTime)return false;
   if (!roomId || !logId || sendAt == null) return false;
-  const attachment = attachmentObject(msg);
+  // Prefer the original serialized attachment so 64-bit call IDs are not rounded.
+  let attachment;
+  const source=raw.attachment??raw.attachments??raw.extra;
+  if(typeof source==='string'&&source.length<=8192){
+    try{const parsed=JSONExact.parse(source);attachment=Array.isArray(parsed)?parsed[0]:parsed;}catch{}
+  }
+  attachment??=attachmentObject(msg);
   if (!attachment || !['vr_invite', 'vr_bye'].includes(attachment.type)) return false;
   prune(now);
   const old = roomEvents.get(roomId);
   if (old && BigInt(logId) <= BigInt(old.logId)) return false;
-  const callId = positiveId(attachment.callId);
+  const callId = trustedHistoryId(attachment.callId);
   if (attachment.type === 'vr_bye') {
     if(old?.phase==='invite'&&old.callId&&callId&&old.callId!==callId)return false;
     // Tombstone prevents an older replayed invite from looking active.
@@ -84,7 +91,7 @@ function observe(msg, now = Date.now(), {fromHistory=false}={}) {
     ? attachment.csIP : '';
   const ipv6 = typeof attachment.csIP6 === 'string' && isIP(attachment.csIP6) === 6
     ? attachment.csIP6 : '';
-  const port = portNumber(attachment.csPort);
+  const port = portNumber(typeof attachment.csPort==='object'&&attachment.csPort!==null?String(attachment.csPort):attachment.csPort);
   const endpoint = callId && (ipv4 || ipv6) && port
     ? { roomId, callId, hostV4: ipv4, hostV6: ipv6, port } : null;
   roomEvents.delete(roomId);
@@ -237,25 +244,25 @@ async function inspectServerVoiceMeta(client,roomId){
     if(typeof content==='string'){
       if(content.length>8192||!content.trim().startsWith('{'))
         return {ready:false,reason:'unsupported-voice-meta'};
-      try{content=JSON.parse(content);}
+      try{content=JSONExact.parse(content);}
       catch{return {ready:false,reason:'unsupported-voice-meta'};}
     }
     if(!content||typeof content!=='object'||Array.isArray(content))
       return {ready:false,reason:'unsupported-voice-meta'};
-    const live=content.liveon===true || content.liveon===1;
-    if(!live)return {ready:false,reason:content.liveon===false||content.liveon===0?'not-live':'unsupported-voice-meta'};
-    const callId=positiveId(content.callId);
+    const live=content.liveon===true || String(content.liveon)==='1';
+    if(!live)return {ready:false,reason:content.liveon===false||String(content.liveon)==='0'?'not-live':'unsupported-voice-meta'};
+    const callId=trustedHistoryId(content.callId);
     const hostV4=typeof content.csIP==='string'&&isIP(content.csIP)===4?
       content.csIP:'';
     const hostV6=typeof content.csIP6==='string'&&isIP(content.csIP6)===6?
       content.csIP6:'';
-    const port=portNumber(content.csPort);
+    const port=portNumber(typeof content.csPort==='object'&&content.csPort!==null?String(content.csPort):content.csPort);
     const completeEndpoint=!!(hostV4&&port);
     const ready=!!callId;
     console.info('[VOICE JOIN] CHATINFO voiceroom metadata '+
       JSON.stringify({voiceroomMetaSeen:true,live:true,
-        callIdPresent:!!callId,endpointReady:completeEndpoint}));
-    if(!ready)return {ready:false,reason:'incomplete-voice-meta'};
+        callIdPresent:!!callId,callIdFieldPresent:content.callId!=null,callIdValueType:typeof content.callId,endpointReady:completeEndpoint}));
+    if(!ready)return {ready:false,reason:'incomplete-voice-meta',live:true};
     // When chat metadata has a server-authenticated callId but no socket
     // coordinates, VOX 30000 provides the actual destination in join().
     return {ready:true,reason:completeEndpoint?'current-voice-meta':'meta-call-id-only',
