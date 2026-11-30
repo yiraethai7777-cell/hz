@@ -312,3 +312,12 @@ test('existing-room IP TLS omits SNI but retains Kakao hostname and CA validatio
  assert.equal(options.checkServerIdentity('8.8.8.8',{subjectaltname:'DNS:kakao.com'}),undefined);
  assert.equal(options.checkServerIdentity('8.8.8.8',{subjectaltname:'DNS:other.example'}).code,'ERR_TLS_CERT_ALTNAME_INVALID');
 });
+
+test('current room metadata prefers explicit SSL endpoint over generic call port',async()=>{
+ const {inspectServerVoiceMeta}=require('../../shared/voice-room-join-info');
+ const client={connected:true,_carriage:{chatInfo:async()=>({status:0,body:{chatMetas:[{type:16,content:'{"liveon":true,"callId":"123456","csIP":"8.8.8.8","csPort":9282,"csSslAddr":{"ip":134744072,"port":443},"csSslPort":995}'}]}})}};
+ const result=await inspectServerVoiceMeta(client,'1234');
+ assert.equal(result.ready,true);
+ assert.equal(result.invitation.hostV4,'8.8.8.8');
+ assert.equal(result.invitation.port,995);
+});
