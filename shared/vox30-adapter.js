@@ -680,14 +680,14 @@ function createVox30Adapter({
       // read-only VOX discovery for this exact chat room. A generic service
       // endpoint is not an active call and cannot substitute a callId.
       let invitation=require('./voice-room-join-info').resolve(id);
-      if(!invitation&&providedInvitation?.unavailableReason==='not-live')return {requestAccepted:false,reason:'not-live'};
+      if(providedInvitation?.unavailableReason==='not-live')return {requestAccepted:false,reason:'not-live'};
       // Only the command's read-only authenticated CHATINFO path can supply
       // this fallback; the VOX 11002 handshake independently verifies that
       // the destination host matches VOX discovery for the same chat.
-      if(!invitation && providedInvitation?.source==='authenticated-chatinfo' &&
+      if(providedInvitation?.source==='authenticated-chatinfo' &&
           providedInvitation.roomId===id) {
         const call=checkedId(providedInvitation.callId);
-        if(providedInvitation.hostV4){
+        if(providedInvitation.hostV4&&Number.isInteger(providedInvitation.port)&&providedInvitation.port>0){
           invitation=providedInvitation;
         }else{
           // Never connect to a guessed/chat-provided IP; use authenticated
@@ -723,7 +723,7 @@ function createVox30Adapter({
         console.info('[VOICE JOIN] current invitation available; attempting authenticated login');
         return await participant.join({roomId:id,invitation});
       }catch(error){
-        const reason=['endpoint-mismatch','tls-unavailable','login-timeout','login-failed','server-rejected','missing-response-code'].includes(error?.voxReason)?error.voxReason:'join-failed';
+        const reason=['discovery-unavailable','endpoint-mismatch','tls-unavailable','login-timeout','login-failed','server-rejected','missing-response-code'].includes(error?.voxReason)?error.voxReason:'join-failed';
         console.warn('[VOICE JOIN] failed '+JSON.stringify({reason,...(Number.isSafeInteger(error?.voxCode)?{code:error.voxCode}:{})}));
         return {requestAccepted:false,reason};
       }finally{running=false;}
