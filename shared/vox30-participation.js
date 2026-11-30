@@ -15,7 +15,7 @@ function createParticipationController({
   joinTransport=null,
   acceptSpeakerTransport=null,
   acceptModeratorTransport=null,
-  now=Date.now,
+  now=Date.now,manualOnly=false,
 }={}) {
   const actor=validatedId(actorUserId);
   if(!actor)throw Error('VOX 실행 계정 ID가 유효하지 않습니다.');
@@ -50,7 +50,7 @@ function createParticipationController({
       speakerAutoAcceptAvailable:supports().speaker,
       moderatorAutoAcceptAvailable:supports().moderator,
       localActive:own,localBusyOtherRoom:!!active&&!own,
-      role:own?active.role:null,roleVerified:own&&active.roleSource==='vox-12011-own-roster',
+      role:own?active.role:null,roleVerified:own&&['vox-12011-own-roster','vox-12012-full-roster'].includes(active.roleSource),
       pendingRoles:pending,
       invitedRoles:own?[...invitations.keys()].filter(role=>
         Boolean(usableInvitation(role,id,active.callId))):[],
@@ -113,6 +113,7 @@ function createParticipationController({
     if(attempts.get(role)?.state==='requested' &&
       attempts.get(role)?.callId===call)return {handled:false,reason:'duplicate'};
     invitations.set(role,{roomId:id,callId:call,at:now()});
+    if(manualOnly)return {handled:true,pending:true};
     const driver=role==='speaker'?acceptSpeakerTransport:acceptModeratorTransport;
     if(typeof driver!=='function')
       return {handled:true,pending:true,reason:'protocol-unverified'};
@@ -124,6 +125,7 @@ function createParticipationController({
         return {handled:false,reason:'request-not-accepted'};
       }
       // Even a zero server return code does NOT confirm that role changed.
+      if(result.verified===true&&active?.callId===call){active.role=role;active.roleSource='vox-12012-full-roster';invitations.delete(role);attempts.delete(role);}
       return {handled:true,verified:result.verified===true,awaitingRoster:result.verified!==true};
     }catch{
       attempts.delete(role);
@@ -134,7 +136,8 @@ function createParticipationController({
     const id=validatedId(roomId);
     if(!id||!active||active.roomId!==id||!TARGET_ROLES.has(role))
       return {handled:false,reason:'no-voice-session'};
-    const invite=usableInvitation(role,id,active.callId);
+    const call=active.callId;
+    const invite=usableInvitation(role,id,call);
     if(!invite)return {handled:false,reason:'no-authenticated-invitation'};
     if(active.role===role||active.role==='moderator')
       return {handled:false,reason:'already-granted'};
@@ -147,6 +150,7 @@ function createParticipationController({
       if(result?.requestAccepted!==true){
         attempts.delete(role);return {handled:false,reason:'request-not-accepted'};
       }
+      if(result.verified===true&&active?.callId===call){active.role=role;active.roleSource='vox-12012-full-roster';invitations.delete(role);attempts.delete(role);}
       return {handled:true,verified:result.verified===true,awaitingRoster:result.verified!==true};
     }catch{
       attempts.delete(role);return {handled:false,reason:'request-failed'};
