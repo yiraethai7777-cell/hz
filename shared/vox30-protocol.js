@@ -450,7 +450,7 @@ function authenticatedRoleInvitation(packet,actorUserId,context) {
 
 async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
     servername,ca,onPacket,onAuthenticatedRoleInvitation,
-    diagnosticActorUserId,roleInviteContext,eventAckContext,tlsConnect=tls.connect}={}) {
+    diagnosticActorUserId,roleInviteContext,eventAckContext,joinIpTls=false,tlsConnect=tls.connect}={}) {
   if(typeof host!=='string' || !/^[a-zA-Z0-9.:-]+$/.test(host) ||
       !Number.isInteger(port)||port<1||port>65535)
     throw Error('VOX TLS 목적지 오류');
@@ -458,8 +458,12 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
     throw Error('VOX codec 연결이 필요합니다.');
   if(!Number.isInteger(timeoutMs)||timeoutMs<100||timeoutMs>60000)
     throw Error('VOX 응답 제한 시간이 올바르지 않습니다.');
+  // Existing-room Python source connects to an IP literal without DNS SNI.
+  // Preserve the expected Kakao certificate identity even when SNI is omitted.
+  if(joinIpTls&&!servername)throw Error('VOX TLS 검증 호스트가 필요합니다.');
   const socket=tlsConnect({host,port,rejectUnauthorized:true,
-    ...(servername?{servername}:{}),...(ca?{ca}:{})});
+    ...(joinIpTls?{minVersion:'TLSv1.2',checkServerIdentity:(_host,cert)=>tls.checkServerIdentity(servername,cert)}:
+      servername?{servername}:{}),...(ca?{ca}:{})});
   const pending=new Set();
   let buffer=Buffer.alloc(0);
   let closed=false;
@@ -769,7 +773,7 @@ async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,app
   console.info('[VOICE JOIN] destination selected; source='+ (invitation.source==='authenticated-chatinfo'?'chatinfo':'discovery'));
   let conn,stage='tls-connect';
   try{
-    conn=await connect({host:server.host,port:server.port,codec,...transport,
+    conn=await connect({host:server.host,port:server.port,codec,...transport,joinIpTls:true,timeoutMs:15000,
       roleInviteContext:{callId:call,allowSelfSentinel:true},
       eventAckContext:{cfg,callId:call}});
     stage='login';
