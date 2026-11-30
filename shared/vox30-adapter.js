@@ -205,7 +205,7 @@ function createVox30Adapter({
       }
     }:null);
   const participant=require('./vox30-participation').createParticipationController({
-    actorUserId:userId,joinTransport:joinDriver,
+    actorUserId:userId,joinTransport:joinDriver,manualOnly:sourceRoles,
     acceptSpeakerTransport:acceptSpeakerTransport||(sourceRoles?(x=>acceptSourceRole(x,'speaker')):null),
     acceptModeratorTransport:acceptModeratorTransport||(sourceRoles?(x=>acceptSourceRole(x,'moderator')):null),
   });
@@ -353,10 +353,10 @@ function createVox30Adapter({
             joinTrialAvailable:sourceJoin===true||experimentalJoin===true,
             speakerAutoAcceptAvailable:info.speakerAutoAcceptAvailable,
             moderatorAutoAcceptAvailable:info.moderatorAutoAcceptAvailable,
-            pendingRoles:info.pendingRoles,invitedRoles:info.invitedRoles};
+            role:info.role,pendingRoles:info.pendingRoles,invitedRoles:info.invitedRoles};
         })()),
         ...(same&&active.lastOwnRole?{
-          role:active.lastOwnRole.role,roleSource:active.lastOwnRole.source,
+          role:participant.status(id).role||active.lastOwnRole.role,roleSource:active.lastOwnRole.source,
           mic:active.lastOwnRole.mic,
         }:{}),
         ...(active&&active.chatId!==id?{localBusyOtherRoom:true}:{}),
