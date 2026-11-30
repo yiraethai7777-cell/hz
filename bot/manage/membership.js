@@ -18,7 +18,15 @@ function resolveProfile(lookup,roomId,uid,timeoutMs,kind,event){
    .then(p=>p==null?fallback():profileResult(p),fallback).finally(()=>clearTimeout(timer));
  }catch{return fallback();}
 }
-function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>null,send,now=Date.now,logger=console,lookupProfile=async()=>'',profileTimeoutMs=600,onLeaveNotice=()=>{},onProfileObserved=()=>{},getActivity=()=>null,audit=null,onPersist=()=>{}}={}){
+const dateText=at=>Number.isFinite(at)&&at>0?joinDate.format(at).replace(/-/g,'.'):'기록 없음';
+const countText=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ko-KR')+'회':'기록 없음';
+function stayText(start,end){if(!Number.isFinite(start)||start<=0||start>end)return '기록 없음';const m=Math.floor((end-start)/60000);return Math.floor(m/1440)+'일 '+Math.floor(m/60)%24+'시간 '+m%60+'분';}
+function leaveDetail({uid,name,profile,stats,warningCount,at}){
+ const type=profile.type===3||profile.url?'오픈프로필':[1,2,4].includes(profile.type)?'일반/기본 프로필':'기록 없음';
+ const joined=stats?.presence==='out'?null:stats?.lastJoin;
+ return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type,'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
+}
+function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>null,send,now=Date.now,logger=console,lookupProfile=async()=>'',profileTimeoutMs=600,onLeaveNotice=()=>{},onProfileObserved=()=>{},getActivity=()=>null,getLeaveActivity=()=>null,getLeaveProfile=()=>null,getLeaveWarningCount=()=>null,audit=null,onPersist=()=>{}}={}){
  if(typeof send!=='function')throw TypeError('send required');
  const file=dir?path.join(dir,'membership-settings.json'):null,settings=new Map(),seen=new Map();
  if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data)){if(id(r)&&typeof s?.join==='boolean'&&typeof s?.leave==='boolean'&&(s.join||s.leave))settings.set(r,{join:s.join,leave:s.leave});}}catch(e){if(e.code!=='ENOENT')throw e;}}
@@ -57,16 +65,22 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
   const timestamp=joinDate.format(at);
   async function notify({member,uid,key}){
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
-   const pending=kind==='join'||!clean(member?.name,'')?resolveProfile(lookupProfile,roomId,uid,profileTimeoutMs,kind,event):profileResult(null);
+   let stats=null,warningCount=null,cachedProfile=null;
+   if(kind==='leave'){
+    try{stats=getLeaveActivity(roomId,uid);}catch{}
+    try{warningCount=getLeaveWarningCount(roomId,uid);}catch{}
+    try{cachedProfile=profileResult(getLeaveProfile(roomId,uid,event));}catch{}
+   }
+   const pending=kind==='join'?resolveProfile(lookupProfile,roomId,uid,profileTimeoutMs,kind,event):cachedProfile||profileResult(null);
    const profile=pending&&typeof pending.then==='function'?await pending:pending,profileLink=profile.url;
-   const name=clean(member?.name||profile.name,'알 수 없는 사용자');
+   const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
    const summary='@'+name+'님이 '+label+'하셨습니다.';
    const options={mentions:[{userId:uid,at:[1],len:name.length}]};
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
-   const detail=kind==='leave'?'아이디 : '+uid+'\n퇴장 시각 : '+timestamp+' KST\n\n관리자 · 답장 k로 강퇴':[
+   const detail=kind==='leave'?leaveDetail({uid,name,profile,stats,warningCount,at}):[
     '━━━━━━━━━━━━━━━━',summary,'01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘',
     '닉네임　: '+name+'\n아이디　: '+uid+'\n오픈링크 : '+(profileLink||([1,2,4].includes(profile.type)?'없음':'확인 불가')),
     '02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬',
