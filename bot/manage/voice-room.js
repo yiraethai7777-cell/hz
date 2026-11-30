@@ -76,6 +76,18 @@ function registerVoiceRoom(core, {
     return '보룸 제목 변경 요청을 처리하지 못했습니다.';
   });
 
+  register('보룸퇴장', '보이스룸을 유지하고 봇만 퇴장', async ({roomId,args},adapter)=>{
+    if(args.length)return '사용법 : -보룸퇴장';
+    if(typeof adapter.leave!=='function')return '현재 보룸 퇴장 기능을 사용할 수 없습니다.';
+    const result=await adapter.leave({roomId});
+    if(result?.noLocalSession)return '봇이 현재 보룸에 참여 중이 아닙니다.';
+    if(result?.soleModerator)return '봇이 유일한 진행자입니다. 다른 진행자를 지정한 후 퇴장해 주세요.';
+    if(result?.roleUnconfirmed)return '보룸 진행자 정보를 확인하지 못했습니다.';
+    if(result?.requestAccepted===true&&result?.localReleased===true)return '보룸에서 퇴장하였습니다.';
+    if(result?.requestAccepted===true)return '보룸 퇴장 요청을 보냈습니다. 퇴장 여부는 확인되지 않았습니다.';
+    return '보룸 퇴장 요청을 처리하지 못했습니다.';
+  });
+
   register('보룸종료', '현재 방의 보이스룸 종료', async ({ roomId }, adapter) => {
     const state=await adapter.status?.({roomId});
     if(state?.stopAvailable===true){
