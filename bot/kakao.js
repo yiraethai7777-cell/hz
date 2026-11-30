@@ -115,7 +115,17 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
   watchEnd:(r,callId)=>voiceEvents.watchEnd(client,r,callId),
   getVoiceTime:r=>voiceInvites.getTiming(client,r),
   fetchMessage:fetchDisplayMessage,
-  inspectInvitation:async r=>voiceInvites.resolve(r) ? undefined : (await voiceInvites.inspectServerVoiceMeta(client,r)).invitation,
+  inspectInvitation:async (r,event)=>{
+    const cached=voiceInvites.resolve(r);
+    if(cached)return cached;
+    const meta=await voiceInvites.inspectServerVoiceMeta(client,r);
+    if(meta.ready)return meta.invitation;
+    if(meta.reason==='not-live')return {unavailableReason:'not-live'};
+    const maxLogId=event?.msg?.message?.logId??event?.msg?.raw?.chatLog?.logId;
+    const recovered=await voiceInvites.recover(client,r,Date.now(),{maxLogId});
+    console.info('[VOICE JOIN] invitation lookup '+JSON.stringify({meta:meta.reason,history:recovered.reason,ready:recovered.recovered===true}));
+    return voiceInvites.resolve(r)??undefined;
+  },
  });
  warnings.register(core);
  createProfilePhoto({botId:()=>id(client.userId),noticeTarget:moderation.noticeTarget,fetchMessage:fetchDisplayMessage,sendPhoto:async(r,f,opts)=>{const res=await client.sendPhoto(r,f,opts);if(res?.complete&&power.enabled(r))recordBotSend(r,res);return res;},lookup:async(r,u)=>{const res=await client._carriage?.member(r,[u]);if(!res||res.status!==0)return null;const members=res.body?.members??res.body?.memberList??res.body?.memList;if(!Array.isArray(members))return null;const m=members.find(v=>id(v.userId??v.id??v.memberId??v.user_id)===u);if(!m)return null;client._cacheMembers(r,[m]);return {name:getDisplayName(r,u),imageUrl:m.opi||m.originalProfileImageUrl||m.fpi||m.fullProfileImageUrl||m.pi||m.profileImageUrl||''};}}).register(core);
