@@ -170,7 +170,7 @@ function createMultiRoomAdapter({createAdapter,maxRooms=1,joinTrialEnabled=false
              (await adapter.status({roomId:id}))?.localActive!==true){
             sessions.delete(id);
             await adapter.dispose?.();
-            return {requestAccepted:false,verified:false};
+            return {...result,requestAccepted:false,verified:false};
           }
           item.phase='live';
           return result;
