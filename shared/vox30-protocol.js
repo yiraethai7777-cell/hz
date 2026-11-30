@@ -462,7 +462,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
   // Preserve the expected Kakao certificate identity even when SNI is omitted.
   if(joinIpTls&&!servername)throw Error('VOX TLS 검증 호스트가 필요합니다.');
   const socket=tlsConnect({host,port,rejectUnauthorized:true,
-    ...(joinIpTls?{minVersion:'TLSv1.2',ciphers:'HIGH:-COMPLEMENTOFDEFAULT',checkServerIdentity:(_host,cert)=>tls.checkServerIdentity(servername,cert)}:
+    ...(joinIpTls?{minVersion:'TLSv1.2',checkServerIdentity:(_host,cert)=>tls.checkServerIdentity(servername,cert)}:
       servername?{servername}:{}),...(ca?{ca}:{})});
   const pending=new Set();
   let buffer=Buffer.alloc(0);
