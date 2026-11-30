@@ -674,13 +674,13 @@ function createVox30Adapter({
       const id=checkedId(roomId);
       if(botUserId!=null&&checkedId(botUserId)!==userId)
         throw Error('VOX 참가 계정이 Railway 봇과 다릅니다.');
-      if(active||running)throw Error('VOX 음성 세션이 이미 활성화되어 있거나 처리 중입니다.');
-      if(await verifyMembership({actorUserId:userId,chatId:id})!==true)
-        throw Error('VOX 오픈채팅 참여 정보를 확인할 수 없습니다.');
+      if(active||running)return {requestAccepted:false,reason:active?'already-active':'busy'};
+      if(await verifyMembership({actorUserId:userId,chatId:id})!==true){console.info('[VOICE JOIN] local membership check failed');return {requestAccepted:false,reason:'membership-unconfirmed'};}
       // Prefer witnessed LOCO invite. If absent, perform an authenticated,
       // read-only VOX discovery for this exact chat room. A generic service
       // endpoint is not an active call and cannot substitute a callId.
       let invitation=require('./voice-room-join-info').resolve(id);
+      if(!invitation&&providedInvitation?.unavailableReason==='not-live')return {requestAccepted:false,reason:'not-live'};
       // Only the command's read-only authenticated CHATINFO path can supply
       // this fallback; the VOX 11002 handshake independently verifies that
       // the destination host matches VOX discovery for the same chat.
@@ -719,7 +719,13 @@ function createVox30Adapter({
           }
           invitation=found.invitation;
         }
+        if(!invitation)return {requestAccepted:false,reason:'missing-invitation'};
+        console.info('[VOICE JOIN] current invitation available; attempting authenticated login');
         return await participant.join({roomId:id,invitation});
+      }catch(error){
+        const reason=['endpoint-mismatch','tls-unavailable','login-timeout','login-failed','server-rejected','missing-response-code'].includes(error?.voxReason)?error.voxReason:'join-failed';
+        console.warn('[VOICE JOIN] failed '+JSON.stringify({reason,...(Number.isSafeInteger(error?.voxCode)?{code:error.voxCode}:{})}));
+        return {requestAccepted:false,reason};
       }finally{running=false;}
     },
     // To be called ONLY after a verified decoder supplies an exact bot-targeted
