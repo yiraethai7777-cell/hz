@@ -219,13 +219,19 @@ function createVox30Adapter({
       }
     }:null);
   const participant=require('./vox30-participation').createParticipationController({
-    actorUserId:userId,joinTransport:joinDriver,manualOnly:sourceRoles,
+    actorUserId:userId,joinTransport:joinDriver,manualOnly:false,
     acceptSpeakerTransport:acceptSpeakerTransport||(sourceRoles?(x=>acceptSourceRole(x,'speaker')):null),
     acceptModeratorTransport:acceptModeratorTransport||(sourceRoles?(x=>acceptSourceRole(x,'moderator')):null),
   });
   async function acceptSourceRole({roomId,callId,actorUserId},role){
     const current=active;
-    if(!current||current.chatId!==roomId||String(current.session.callId)!==callId||actorUserId!==userId||running)return {requestAccepted:false};
+    if(!current||current.chatId!==roomId||String(current.session.callId)!==callId||actorUserId!==userId)return {requestAccepted:false};
+    // Invitations may arrive while joining or while a room command is running.
+    // Wait only for the current call's lock, never resend a server request.
+    const deadline=Date.now()+30000;
+    while(running&&active===current&&Date.now()<deadline)
+      await new Promise(resolve=>setTimeout(resolve,100));
+    if(running||active!==current)return {requestAccepted:false};
     running=true;
     let peer=null;
     try{
@@ -233,7 +239,8 @@ function createVox30Adapter({
       const roles=await readVoiceRoles(conn,userId,callId);
       const own=roles?.get(userId);
       if(!own||active!==current||await verifyMembership({actorUserId:userId,chatId:roomId})!==true||active!==current)return {requestAccepted:false};
-      if(own===role||own==='moderator')return {requestAccepted:true,verified:true};
+      if(own===role)return {requestAccepted:true,verified:true};
+      if(own==='moderator')return {requestAccepted:false};
       const identity=voiceIdentity(userId,callId);
       if(role==='moderator'){
         if(own!=='speaker')return {requestAccepted:false};
