@@ -60,17 +60,17 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const key=logId?roomId+':'+kind+':'+logId+':'+uid:null;
    if(key&&seen.has(key))continue;
    if(key){seen.set(key,at);while(seen.size>2048)seen.delete(seen.keys().next().value);}
-   jobs.push({member,uid,key});
-  }
-  const timestamp=joinDate.format(at);
-  async function notify({member,uid,key}){
-   if(!isEnabled(roomId)||!get(roomId)[kind])return;
    let stats=null,warningCount=null,cachedProfile=null;
    if(kind==='leave'){
     try{stats=getLeaveActivity(roomId,uid);}catch{}
     try{warningCount=getLeaveWarningCount(roomId,uid);}catch{}
     try{cachedProfile=profileResult(getLeaveProfile(roomId,uid,event));}catch{}
    }
+   jobs.push({member,uid,key,stats,warningCount,cachedProfile});
+  }
+  const timestamp=joinDate.format(at);
+  async function notify({member,uid,key,stats,warningCount,cachedProfile}){
+   if(!isEnabled(roomId)||!get(roomId)[kind])return;
    const pending=kind==='join'?resolveProfile(lookupProfile,roomId,uid,profileTimeoutMs,kind,event):cachedProfile||profileResult(null);
    const profile=pending&&typeof pending.then==='function'?await pending:pending,profileLink=profile.url;
    const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
