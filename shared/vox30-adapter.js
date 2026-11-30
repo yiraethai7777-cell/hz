@@ -130,6 +130,79 @@ async function changeVoiceRoomTitle({connection,userId,callId,title,stillAuthori
   }catch{return {requestAccepted:true,verified:false};}
 }
 
+// Port of RoomControls.control and update_room_content notice branch.
+async function controlVoiceRoom({connection,userId,callId,action,targetUserId,content,stillAuthorized,state}){
+  const uid=checkedId(userId),identity=voiceIdentity(uid,callId);
+  if(!await stillAuthorized())return {requestAccepted:false};
+  const snapshot=await connection.requestExact(12012,identity,{requireResCode:true});
+  const members=snapshot?.members;
+  if(!members||integer(members.type??0)!==1||!members.full||!Array.isArray(members.full.moderators))return {roleUnconfirmed:true};
+  const roles=new Map();
+  const flag=(value,bit)=>value==null?null:Boolean(integer(value)&bit);
+  for(const [group,role] of [['moderators','moderator'],['speakers','speaker'],['listeners','listener']]){
+    const rows=members.full[group]??[];
+    if(!Array.isArray(rows))return {roleUnconfirmed:true};
+    for(const row of rows){
+      const id=checkedId(row.userId);
+      if(roles.has(id))return {roleUnconfirmed:true};
+      roles.set(id,{id,role,mic:typeof row.mic==='boolean'?row.mic:flag(row.option,1),
+        hand:flag(row.option,2),voiceFilter:integer(row.voiceFilter??0)});
+    }
+  }
+  const own=roles.get(uid);
+  if(!own||!await stillAuthorized())return {roleUnconfirmed:true};
+  if(['status','members','hands'].includes(action)){
+    return {requestAccepted:true,role:own.role,mic:own.mic,count:roles.size,
+      title:typeof snapshot.vrInfo?.titleContext==='string'?snapshot.vrInfo.titleContext:'',
+      notice:typeof snapshot.vrInfo?.shareContext==='string'?snapshot.vrInfo.shareContext:'',
+      handEnabled:state.handEnabled??null,
+      members:[...roles.values()].filter(m=>action!=='hands'||m.hand===true).map(({id,role,hand,mic})=>({id,role,hand,mic}))};
+  }
+  let method,body={...identity};
+  if(action==='raise'||action==='lower'){
+    if(own.role!=='listener')return {invalidRole:true};
+    if(own.hand==null)return {roleUnconfirmed:true};
+    if(own.hand===(action==='raise'))return {unchanged:true};
+    if(action==='raise'&&state.handEnabled===false)return {handDisabled:true};
+    method=action==='raise'?12021:12022;
+  }else if(action==='finishSpeaker'){
+    if(own.role!=='speaker')return {invalidRole:true};
+    method=12033;
+  }else if(action==='micOn'||action==='micOff'){
+    if(!['speaker','moderator'].includes(own.role))return {invalidRole:true};
+    method=12013;body={...body,mic:action==='micOn',cam:false,voiceFilter:new I32(own.voiceFilter)};
+  }else{
+    if(own.role!=='moderator')return {moderatorRequired:true};
+    if(action==='handOn'||action==='handOff'){
+      const enabled=action==='handOn';
+      if(state.handEnabled===enabled)return {unchanged:true};
+      method=12049;body={...body,control:enabled?'enable_req_speaker_permission':'disable_req_speaker_permission',destId:new I64('0')};
+    }else if(action==='notice'||action==='clearNotice'){
+      const clear=action==='clearNotice';
+      if(!clear&&(typeof content!=='string'||!content.trim()||[...content].length>1000))return {invalidContent:true};
+      const value=clear?'':content;
+      if(snapshot.vrInfo?.shareContext===value)return {unchanged:true};
+      method=12048;body={...body,content:value,clear};
+    }else{
+      if(!['approve','reject','revokeSpeaker','revokeModerator','muteTarget'].includes(action))return {unavailable:true};
+      const target=checkedId(targetUserId),member=roles.get(target);
+      if(target===uid||!member)return {invalidTarget:true};
+      const required={approve:'listener',reject:'listener',revokeSpeaker:'speaker',revokeModerator:'moderator'};
+      if(required[action]&&member.role!==required[action])return {invalidRole:true};
+      if(['approve','reject'].includes(action)&&member.hand!==true)return {handRequired:true};
+      if(action==='muteTarget'){
+        if(!['speaker','moderator'].includes(member.role)||member.mic!==true)return {invalidRole:true};
+        body.control='mic_off';method=12049;
+      }else method={approve:12041,reject:12042,revokeSpeaker:12043,revokeModerator:12044}[action];
+      body.destId=new I64(target);
+    }
+  }
+  if(!await stillAuthorized())return {requestAccepted:false};
+  await connection.requestExact(method,body,{requireResCode:true});
+  if(action==='handOn'||action==='handOff')state.handEnabled=action==='handOn';
+  return {requestAccepted:true};
+}
+
 // Adapter for the existing #보룸시작 command.
 function createVox30Adapter({
   actorUserId,cfg,entryHost,entryPort=9282,codec,
@@ -505,6 +578,17 @@ function createVox30Adapter({
     // server termination. TLS FIN, 11009 server events and old 10004 examples
     // are not client hangup evidence. Keep RTP/PING active until the server
     // ends the call; callers verify same-call LOCO vr_bye before claiming success.
+    async controlRoom({roomId,action,targetUserId,content}={}){
+      const id=checkedId(roomId),current=active;
+      if(!current||current.chatId!==id)return {noLocalSession:true};
+      if(running)throw Error('다른 VOX 요청을 처리 중입니다.');
+      running=true;
+      try{
+        const stillAuthorized=async()=>active===current&&await verifyMembership({actorUserId:userId,chatId:id})===true&&active===current;
+        current.roomControlState??={};
+        return await controlVoiceRoom({connection:current.session.conn,userId,callId:current.session.callId,action,targetUserId,content,stillAuthorized,state:current.roomControlState});
+      }finally{running=false;}
+    },
     async grantRole({roomId,targetUserId,role}={}){
       const id=checkedId(roomId),current=active;
       if(!current||current.chatId!==id)return {noLocalSession:true};
@@ -756,4 +840,4 @@ function createVox30Adapter({
   };
 }
 
-module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles,leaveVoiceRoom};
+module.exports={controlVoiceRoom,createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles,leaveVoiceRoom};
