@@ -150,3 +150,43 @@ test('title change wire uses exact current call and full moderator roster, then 
   assert.deepEqual(calls,c.methods);
  }
 });
+
+test('source join and role commands report verified versus invitation-only results',async()=>{
+ const calls=[],adapter={status:async()=>({joinTrialAvailable:true,speakerAutoAcceptAvailable:true,moderatorAutoAcceptAvailable:true}),join:async x=>{calls.push(['join',x.roomId]);return {requestAccepted:true,verified:true}},grantRole:async x=>{calls.push([x.role,x.targetUserId]);return {requestAccepted:true,verified:false}},acceptRole:async x=>{calls.push(['accept',x.role]);return {handled:true,verified:true}}};
+ const {run,replies}=setup(adapter);
+ // No invite discovery in the fixture, so test the explicit permission commands.
+ await run('-진행자수락');assert.match(replies.at(-1),/진행자 권한을 수락하였습니다/);
+ await run('-스피커받기');assert.match(replies.at(-1),/스피커 권한을 수락하였습니다/);
+ await run('-진행자주기 8');assert.match(replies.at(-1),/진행자 권한 초대를 보냈습니다/);
+ await run('-스피커주기 9');assert.match(replies.at(-1),/스피커 권한 초대를 보냈습니다/);
+ assert.deepEqual(calls,[['accept','moderator'],['accept','speaker'],['moderator','8'],['speaker','9']]);
+});
+test('source role grants require current moderator and exact target role',async()=>{
+ const {grantVoiceRole}=require('../../shared/vox30-adapter');
+ for(const c of [{mods:['8'],speakers:['3'],listeners:['2'],role:'moderator',expected:{moderatorRequired:true}},{mods:['2'],speakers:[],listeners:['3'],role:'moderator',expected:{invalidRole:true}},{mods:['2'],speakers:['3'],listeners:[],role:'moderator',method:12046},{mods:['2'],speakers:[],listeners:['3'],role:'speaker',method:12045}]){
+  const calls=[];let read=0;
+  const connection={requestExact:async(method,body)=>{
+   calls.push(method);assert.equal(String(body.callId),'4');
+   if(method!==12012){assert.equal(String(body.destId),'3');return {resCode:0};}
+   const changed=read++>0;
+   const groups=changed?(c.role==='moderator'?{moderators:['2','3'],speakers:[],listeners:[]}:{moderators:['2'],speakers:['3'],listeners:[]}):{moderators:c.mods,speakers:c.speakers,listeners:c.listeners};
+   return {members:{type:1,full:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.map(userId=>({userId}))]))}};
+  }};
+  assert.deepEqual(await grantVoiceRole({connection,userId:'2',callId:'4',targetUserId:'3',role:c.role,stillAuthorized:async()=>true}),c.expected??{requestAccepted:true,verified:true});
+  assert.deepEqual(calls,c.method?[12012,c.method,12012]:[12012]);
+ }
+});
+test('source invitation requires authenticated matching recipient and explicit acceptance',async()=>{
+ const {createParticipationController}=require('../../shared/vox30-participation');
+ const {authenticatedRoleInvitation}=require('../../shared/vox30-protocol');
+ let called=0;
+ const p=createParticipationController({actorUserId:'2',manualOnly:true,acceptModeratorTransport:async()=>{called++;return {requestAccepted:true,verified:true}}});
+ p.activate({roomId:'1',callId:'3'});
+ const packet={method:12011,status:0,body:{event:21,destId:-1}};
+ assert.equal(authenticatedRoleInvitation(packet,'2'),null);
+ const invite=authenticatedRoleInvitation(packet,'2',{callId:'3',allowSelfSentinel:true});
+ await p.receiveAuthenticatedInvitation({...invite,roomId:'1'});
+ assert.equal(called,0);
+ assert.deepEqual(await p.acceptRole({roomId:'1',role:'moderator'}),{handled:true,verified:true,awaitingRoster:false});
+ assert.equal(called,1);
+});
