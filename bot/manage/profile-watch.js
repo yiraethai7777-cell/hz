@@ -14,7 +14,7 @@ function readMember(m){
 }
 
 /** Fresh, room-scoped roster. Never treat a failed page as a complete snapshot. */
-async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>setTimeout(resolve,ms)),requestSpacingMs=250,allowFallback=true}={}){
  const carriage=client._carriage;
  const check=()=>{if(!carriage||client._carriage!==carriage||client.connected===false)throw Error('profile roster disconnected');};
  function bodyOf(res,method){
@@ -43,14 +43,14 @@ async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>se
    const next=String(body.nextToken??body.token??body.memberToken??0);
    if(next==='0'||next===''){if(body.hasMore===true)throw Error('MEMLIST missing continuation');completed=true;break;}
    if(!id(next)||visited.has(next))throw Error('MEMLIST repeated or invalid continuation');
-   visited.add(next);token=next;await delay(250);
+   visited.add(next);token=next;await delay(requestSpacingMs);
   }
   if(!completed||!ids.size)throw Error('MEMLIST incomplete or empty');
  }catch(error){
   check();
   // Only use the old single response if pagination did not start; never
   // substitute a possibly truncated snapshot after a later page failed.
-  if(hadList&&ids.size)throw error;
+  if(!allowFallback||hadList&&ids.size)throw error;
   const body=bodyOf(await carriage.chatOnRoom({chatId:room,token:0,opt:0}),'CHATONROOM');
   const list=memberList(body);
   if(!Array.isArray(list)||!list.length||body.hasMore===true||String(body.nextToken??body.memberToken??body.token??0)!=='0')throw Error('CHATONROOM roster unavailable or incomplete');
@@ -63,7 +63,7 @@ async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>se
   const list=memberList(body);
   if(!Array.isArray(list))throw Error('MEMBER profiles missing');
   for(const m of list){const u=readMember(m)?.id;if(wanted.has(u))add(m);}
-  if(i+100<missing.length)await delay(250);
+  if(i+100<missing.length)await delay(requestSpacingMs);
  }
  check();
  const result=[...members.values()];
@@ -74,9 +74,9 @@ async function fetchProfileRoster(client,room,{delay=ms=>new Promise(resolve=>se
  return result;
 }
 
-function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>true,ready=()=>true,listRooms,fetchRoster,lookupLinks=async()=>new Map(),onProfileObserved=()=>{},send,audit,onPersist=()=>{},now=Date.now,logger=console,intervalMs=3000,roomIntervalMs=3000}={}){
+function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>true,ready=()=>true,listRooms,fetchRoster,lookupLinks=async()=>new Map(),onProfileObserved=()=>{},send,audit,onPersist=()=>{},now=Date.now,logger=console,intervalMs=3000,roomIntervalMs=3000,largeRoomIntervalMs=10000,failureIntervalMs=3000,maxRoomsPerTick=Infinity,resumeDelayMs=0}={}){
  const file=dir?path.join(dir,'profile-watch-settings.json'):null,settings=new Map(),baseline=new Map(),due=new Map(),versions=new Map();
- let busy=false,timer=null,joined=null,roomsAt=0,generation=0,baselineBot='',pausedAt=null;
+ let busy=false,timer=null,joined=null,roomsAt=0,generation=0,baselineBot='',pausedAt=null,resumeAt=0;
  if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data))if(id(r)&&(s?.nick===true||s?.profile===true))settings.set(r,{nick:s.nick===true,profile:s.profile===true});}catch(e){if(e.code!=='ENOENT')throw e;}}
  const get=r=>settings.get(r)||{nick:false,profile:false};
  function set(r,kind,on){
@@ -97,10 +97,10 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
   }});
   core.register({name:'감지설정',section:'MANAGEMENT',description:'닉네임·프로필 감지 설정 확인',execute:e=>format('ADMIN','닉네임 변경 감지 : '+(get(e.roomId).nick?'ON':'OFF')+'\n프로필 변경 감지 : '+(get(e.roomId).profile?'ON':'OFF'))});
  }
- function reset(){generation++;baseline.clear();due.clear();joined=null;roomsAt=0;baselineBot='';pausedAt=null;}
- function pause(){generation++;due.clear();joined=null;roomsAt=0;pausedAt??=now();}
+ function reset(){generation++;baseline.clear();due.clear();joined=null;roomsAt=0;baselineBot='';pausedAt=null;resumeAt=0;}
+ function pause(){generation++;if(!resumeDelayMs)due.clear();joined=null;roomsAt=0;pausedAt??=now();resumeAt=now()+resumeDelayMs;}
  async function tick(){
-  if(busy||!ready()||![...settings.keys()].some(isEnabled))return;busy=true;
+  if(busy||!ready()||now()<resumeAt||![...settings.keys()].some(isEnabled))return;busy=true;
   const gen=generation;
   try{
    const currentBot=id(botId());if(baselineBot&&baselineBot!==currentBot||pausedAt!==null&&now()-pausedAt>300000)baseline.clear();baselineBot=currentBot;pausedAt=null;
@@ -113,11 +113,13 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
    }
    const rooms=[...settings.keys()].filter(r=>joined.has(r)&&isEnabled(r)&&(!allowedRooms||allowedRooms.has(r)));
    if(!rooms.length)return;
-   for(const room of rooms){
+   let scans=0;
+   for(const room of rooms.sort((a,b)=>(due.get(a)||0)-(due.get(b)||0))){
+   if(scans>=maxRoomsPerTick)break;
    if(gen!==generation||!ready())break;
    if(!isEnabled(room)||!settings.has(room)||now()<(due.get(room)||0))continue;
    const ver=versions.get(room)||0,enabled=()=>gen===generation&&ready()&&isEnabled(room)&&ver===(versions.get(room)||0)&&settings.has(room);
-   due.set(room,now()+roomIntervalMs);
+   due.set(room,now()+roomIntervalMs);scans++;
    try{
     const raw=await fetchRoster(room);
     if(!enabled())continue;
@@ -140,7 +142,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
     }
     baseline.set(room,latest);
     // Large room scans are paced by completion, not the start time.
-    if(latest.size>=1000)due.set(room,now()+Math.max(roomIntervalMs,10000));
+    due.set(room,now()+Math.max(roomIntervalMs,latest.size>=1000?largeRoomIntervalMs:0));
     // Resolve only profile IDs involved in changes; never use the current user's
     // link as a substitute for their old profile's URL.
     const selected=profileChanges.slice(0,20),ids=[...new Set(selected.flatMap(c=>[c.old.profileId,c.current.profileId]).filter(Boolean))];
@@ -164,7 +166,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
      await send(room,fold(summary,n.body),{mentions:[{userId:n.target.id,at:[1],len:name.length}]});
     }
     if(profileChanges.length>selected.length&&enabled())await send(room,'추가 프로필 변경 '+(profileChanges.length-selected.length)+'건 (이번 검사 알림 한도 초과)');
-   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?60000:3000));logger.error('[BOT] profile watch room failed',JSON.stringify({room,reason:/^(?:MEMLIST|MEMBER|CHATONROOM|profile roster|invalid roster)[\w\s-]*$/.test(String(e?.message||''))?e.message:e?.name||'Error'}));}
+   }catch(e){due.set(room,now()+(/(?:-401|429|rate.?limit)/i.test(String(e?.message||''))?Math.max(60000,failureIntervalMs):failureIntervalMs));logger.error('[BOT] profile watch room failed',JSON.stringify({room,reason:/^(?:MEMLIST|MEMBER|CHATONROOM|profile roster|invalid roster)[\w\s-]*$/.test(String(e?.message||''))?e.message:e?.name||'Error'}));}
    }
   }catch(e){joined=null;logger.error('[BOT] profile watch failed',e?.name||'Error');}finally{busy=false;}
  }
