@@ -122,6 +122,68 @@ function registerVoiceRoom(core, {
       : '보룸 참가 요청을 처리하지 못했습니다.';
   });
 
+  // Additional controls from the supplied RoomControls source.
+  const roomControlErrors={
+    noLocalSession:'봇이 현재 보룸에 참여 중이 아닙니다.',
+    moderatorRequired:'봇에게 보룸 진행자 권한이 필요합니다.',
+    roleUnconfirmed:'보룸 참가자 정보를 확인하지 못했습니다.',
+    invalidTarget:'같은 보룸의 다른 참가자를 지정해 주세요.',
+    invalidRole:'현재 역할 또는 상태에서는 실행할 수 없습니다.',
+    unchanged:'이미 요청한 상태입니다.',
+    handRequired:'현재 손든 참가자가 아닙니다.',
+    handDisabled:'손들기가 차단되어 있습니다.',
+    invalidContent:'공지 내용을 1~1000자로 입력해 주세요.',
+    unavailable:'현재 해당 보룸 기능을 사용할 수 없습니다.',
+  };
+  const roleLabel={moderator:'진행자',speaker:'발언자',listener:'청취자'};
+  const commands=[
+    ['보룸상태','status','보이스룸 상태 조회'],
+    ['보룸정보','status','보이스룸 정보 조회'],
+    ['보룸멤버','members','보이스룸 참가자 목록 조회'],
+    ['보룸손든사람','hands','손든 참가자 조회'],
+    ['보룸손들기','raise','봇 손들기'],
+    ['보룸손내리기','lower','봇 손내리기'],
+    ['보룸발언종료','finishSpeaker','봇 발언 종료'],
+    ['보룸마이크켜기','micOn','봇 마이크 켜기'],
+    ['보룸마이크끄기','micOff','봇 마이크 끄기'],
+    ['보룸손들기켜기','handOn','손들기 허용'],
+    ['보룸손들기끄기','handOff','손들기 제한'],
+    ['보룸승인','approve','손든 참가자 발언 승인','target'],
+    ['보룸거절','reject','손든 참가자 발언 거절','target'],
+    ['스피커회수','revokeSpeaker','발언권 회수','target'],
+    ['진행자회수','revokeModerator','진행자 권한 회수','target'],
+    ['보룸상대마이크끄기','muteTarget','대상 마이크 끄기','target'],
+    ['보룸공지변경','notice','보이스룸 공지 변경','content'],
+    ['보룸공지삭제','clearNotice','보이스룸 공지 삭제'],
+  ];
+  for(const [name,action,description,argType] of commands){
+    register(name,description,async(event,adapter)=>{
+      if(typeof adapter.controlRoom!=='function')return '현재 해당 보룸 기능을 사용할 수 없습니다.';
+      const {roomId,msg,args}=event;
+      const request={roomId,action};
+      if(argType==='target'){
+        const target=await resolveTarget({msg,args,roomId,fetchMessage});
+        if(!target)return '대상을 멘션하거나 대상 메시지에 답장해 주세요.';
+        request.targetUserId=target.id;
+      }else if(argType==='content'){
+        request.content=args.join(' ').trim();
+        if(!request.content||[...request.content].length>1000)return '사용법 : -'+name+' (공지 내용, 최대 1000자)';
+      }else if(args.length)return '사용법 : -'+name;
+      const result=await adapter.controlRoom(request);
+      for(const [key,value] of Object.entries(roomControlErrors))if(result?.[key])return value;
+      if(result?.requestAccepted!==true)return '보룸 요청을 처리하지 못했습니다.';
+      if(['status','members','hands'].includes(action)){
+        const rows=result.members??[];
+        const label=r=>roleLabel[r]??'미확인';
+        const mic=result.mic==null?'미확인':result.mic?'켜짐':'꺼짐';
+        if(action==='status')return ['제목 : '+(result.title||'없음'),'공지 : '+(result.notice||'없음'),'봇 역할 : '+label(result.role),'마이크 : '+mic,'참가자 : '+result.count+'명','손들기 : '+(result.handEnabled==null?'미확인':result.handEnabled?'허용':'제한')].join('\n');
+        if(!rows.length)return action==='hands'?'확인된 손든 참가자가 없습니다.':'참가자가 없습니다.';
+        return [(action==='hands'?'손든 참가자':'참가자')+' : '+rows.length+'명',...rows.slice(0,50).map(m=>m.id+' · '+label(m.role)+(m.hand?' · 손들기':'')),...(rows.length>50?['외 '+(rows.length-50)+'명']:[])].join('\n');
+      }
+      return description+' 요청을 서버가 승인했습니다.';
+    });
+  }
+
   for (const [label, role] of [['진행자', 'moderator'], ['스피커', 'speaker']]) {
     register(label + '주기', '대상에게 보이스룸 ' + label + ' 권한 주기', async (event, adapter) => {
       if (!adapter.grantRole) return label + ' 권한 주기 기능은 개발 중입니다.';
