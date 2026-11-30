@@ -115,7 +115,7 @@ function registerVoiceRoom(core, {
     if (!state.joinTrialAvailable) return '보룸 참가 기능은 개발 중입니다.';
     const invitation = await inspectInvitation(roomId,event);
     const result = await adapter.join({ roomId, invitation });
-    const reasons={ 'not-live':'현재 열린 보룸이 없습니다.','missing-call-id':'현재 보룸 접속 정보를 찾지 못했습니다.','missing-invitation':'현재 보룸 접속 정보를 찾지 못했습니다.','membership-unconfirmed':'봇의 채팅방 참여 정보를 확인하지 못했습니다.','endpoint-mismatch':'보룸 접속 정보가 일치하지 않습니다.','tls-unavailable':'보룸 서버 연결에 실패했습니다.','login-timeout':'보룸 서버 참가 응답 시간이 초과되었습니다.','server-rejected':'보룸 서버에서 참가 요청을 거절했습니다.','missing-response-code':'보룸 서버 참가 응답을 확인하지 못했습니다.','login-failed':'보룸 서버 참가에 실패했습니다.','already-active':'봇이 이미 보룸에 참여 중입니다.','busy':'다른 보룸 요청을 처리 중입니다.'};
+    const reasons={ 'not-live':'현재 열린 보룸이 없습니다.','missing-call-id':'현재 보룸 접속 정보를 찾지 못했습니다.','missing-invitation':'현재 보룸 접속 정보를 찾지 못했습니다.','membership-unconfirmed':'봇의 채팅방 참여 정보를 확인하지 못했습니다.','endpoint-mismatch':'보룸 접속 정보가 일치하지 않습니다.','discovery-unavailable':'보룸 서버 접속 정보를 검증하지 못했습니다.','not-callable':'보룸 서버 검색에서 참가 가능한 정보를 찾지 못했습니다.','join-failed':'보룸 참가 준비 중 오류가 발생했습니다.','tls-unavailable':'보룸 서버 연결에 실패했습니다.','login-timeout':'보룸 서버 참가 응답 시간이 초과되었습니다.','server-rejected':'보룸 서버에서 참가 요청을 거절했습니다.','missing-response-code':'보룸 서버 참가 응답을 확인하지 못했습니다.','login-failed':'보룸 서버 참가에 실패했습니다.','already-active':'봇이 이미 보룸에 참여 중입니다.','busy':'다른 보룸 요청을 처리 중입니다.'};
     if(result?.requestAccepted!==true&&Object.hasOwn(reasons,result?.reason))return reasons[result.reason];
     return result?.verified===true?'보룸에 참가하였습니다.':result?.requestAccepted === true
       ? '보룸 참가 요청은 승인되었으나 참가 여부는 확인되지 않았습니다.'
