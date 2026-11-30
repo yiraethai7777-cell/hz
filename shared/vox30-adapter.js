@@ -66,6 +66,29 @@ function sessionTerminationEvidence({elapsedMs,lastPongAgeMs,pingReplies,
 }
 
 
+// Port of the supplied VoiceRoom.update_room_content title path.
+// Use fresh full moderator roster and exact request correlation; verify title
+// from the response or another snapshot instead of assuming ACK means applied.
+async function changeVoiceRoomTitle({connection,userId,callId,title,stillAuthorized}){
+  const name=validateTitle(title),uid=checkedId(userId),call=checkedId(callId);
+  if(typeof connection?.requestExact!=='function')return {unavailable:true};
+  const identity={userId:new I64(uid),callId:new I64(call),devType:new I32(4)};
+  const snapshot=await connection.requestExact(12012,identity);
+  const members=snapshot?.members;
+  if(!members||integer(members.type??0)!==1||!Array.isArray(members.full?.moderators))
+    return {roleUnconfirmed:true};
+  if(!members.full.moderators.some(m=>String(m?.userId??'')===uid))
+    return {moderatorRequired:true};
+  if(!await stillAuthorized())return {requestAccepted:false};
+  if(snapshot.vrInfo?.titleContext===name)return {unchanged:true};
+  const response=await connection.requestExact(12047,{...identity,title:name});
+  if(response?.vrInfo?.titleContext===name)return {requestAccepted:true,verified:true};
+  try{
+    const updated=await connection.requestExact(12012,identity);
+    return {requestAccepted:true,verified:updated?.vrInfo?.titleContext===name};
+  }catch{return {requestAccepted:true,verified:false};}
+}
+
 // Adapter for the existing #보룸시작 command.
 function createVox30Adapter({
   actorUserId,cfg,entryHost,entryPort=9282,codec,
@@ -399,6 +422,17 @@ function createVox30Adapter({
     // server termination. TLS FIN, 11009 server events and old 10004 examples
     // are not client hangup evidence. Keep RTP/PING active until the server
     // ends the call; callers verify same-call LOCO vr_bye before claiming success.
+    async changeTitle({roomId,title}={}){
+      const id=checkedId(roomId),current=active;
+      if(!current||current.chatId!==id)return {noLocalSession:true};
+      if(running)throw Error('다른 VOX 요청을 처리 중입니다.');
+      running=true;
+      try{
+        const stillAuthorized=async()=>active===current&&await verifyMembership({actorUserId:userId,chatId:id})===true&&active===current;
+        if(!await stillAuthorized())return {requestAccepted:false};
+        return await changeVoiceRoomTitle({connection:current.session.conn,userId,callId:current.session.callId,title,stillAuthorized});
+      }finally{running=false;}
+    },
     async stop({roomId,voiceRoomId}={}) {
       const id=checkedId(roomId);
       const current=active;
@@ -598,4 +632,4 @@ function createVox30Adapter({
   };
 }
 
-module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence};
+module.exports={createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle};
