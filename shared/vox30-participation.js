@@ -75,7 +75,7 @@ function createParticipationController({
       const result=await joinTransport({roomId:id,actorUserId:actor,invitation:{...invitation}});
       if(result?.requestAccepted!==true)return {requestAccepted:false,verified:false};
       // Request acceptance is NOT proof of roster membership.
-      return {requestAccepted:true,verified:false};
+      return {requestAccepted:true,verified:result.verified===true};
     }finally{inFlight=false;}
   }
   function activate({roomId,callId}={}) {
@@ -124,7 +124,7 @@ function createParticipationController({
         return {handled:false,reason:'request-not-accepted'};
       }
       // Even a zero server return code does NOT confirm that role changed.
-      return {handled:true,verified:false,awaitingRoster:true};
+      return {handled:true,verified:result.verified===true,awaitingRoster:result.verified!==true};
     }catch{
       attempts.delete(role);
       return {handled:false,reason:'request-failed'};
@@ -147,7 +147,7 @@ function createParticipationController({
       if(result?.requestAccepted!==true){
         attempts.delete(role);return {handled:false,reason:'request-not-accepted'};
       }
-      return {handled:true,verified:false,awaitingRoster:true};
+      return {handled:true,verified:result.verified===true,awaitingRoster:result.verified!==true};
     }catch{
       attempts.delete(role);return {handled:false,reason:'request-failed'};
     }
