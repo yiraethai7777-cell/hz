@@ -111,3 +111,26 @@ test('premium leave details use synchronous snapshots and preserve multi-member 
  }
  assert.equal(notices.length,2);
 });
+
+test('custom join message is room scoped, persisted while disabled, mentions exact offset and can reset',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-join-template-'));const out=[],keys=[];
+ try{
+ const send=async(r,t,o)=>out.push({r,t,o}),opts={dir,botId:()=> '10',send,onPersist:k=>keys.push(k)};
+ let m=createMembership(opts),core=createCore({send});m.register(core);
+ const cmd=(text,roomId='1',userId='10')=>core.handle({text,roomId,userId,msg:{room:{isOpenChat:true}}});
+ await cmd('-입장변경 환영합니다, {닉네임}님!');
+ await cmd('-입장변경 {닉네임}님 잘못된 문구','1','20');
+ m.setAll('1',false);m=createMembership(opts);core=createCore({send});m.register(core);
+ await cmd('-입장알림 on');await cmd('-입장알림 on','2');
+ await m.handle('join',event());
+ assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],'환영합니다, @테스트 사용자님!');
+ assert.deepEqual(out.at(-1).o.mentions,[{userId:'20',at:['환영합니다, @'.length],len:'테스트 사용자'.length}]);
+ assert.match(out.at(-1).t,/아이디　: 20/);
+ await m.handle('join',event('2'));assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
+ await cmd('-입장변경 닉네임 없는 문구');assert.match(out.at(-1).t,/정확히 한 번/);
+ await cmd('-입장변경 초기화');
+ await m.handle('join',{...event(),message:{logId:'101'}});
+ assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
+ assert.ok(keys.every(k=>k==='membership-settings.json'));
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
