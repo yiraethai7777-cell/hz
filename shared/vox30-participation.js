@@ -126,7 +126,7 @@ function createParticipationController({
       validatedId(recipientUserId)!==actor)return {handled:false};
     if(!active||active.roomId!==id||active.callId!==call)return {handled:false};
     invitations.set(role,{roomId:id,callId:call,at:now()});
-    if(!await refreshRole(id,call))return {handled:true,pending:true,reason:'role-unconfirmed'};
+    if(typeof refreshOwnRole==='function'&&!await refreshRole(id,call))return {handled:true,pending:true,reason:'role-unconfirmed'};
     if(active.role===role || active.role==='moderator'){
       invitations.delete(role);
       return {handled:false,reason:'already-granted'};
@@ -157,7 +157,7 @@ function createParticipationController({
     if(!id||!active||active.roomId!==id||!TARGET_ROLES.has(role))
       return {handled:false,reason:'no-voice-session'};
     const call=active.callId;
-    if(!await refreshRole(id,call))return {handled:false,reason:'role-unconfirmed'};
+    if(typeof refreshOwnRole==='function'&&!await refreshRole(id,call))return {handled:false,reason:'role-unconfirmed'};
     if(active.role===role||active.role==='moderator')
       return {handled:false,reason:'already-granted'};
     const invite=usableInvitation(role,id,call);
