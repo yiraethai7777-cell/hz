@@ -714,7 +714,7 @@ function createVox30Adapter({
           if(!found.ready){
             console.info('[VOICE JOIN] server discovery did not supply existing-call coordinates; reason='+found.reason);
             return {requestAccepted:false,verified:false,
-              reason:found.reason,source:'authenticated-discovery',
+              reason:providedInvitation?.unavailableReason==='missing-call-id'?'missing-call-id':found.reason,source:'authenticated-discovery',
               serviceCallable:found.callable===true};
           }
           invitation=found.invitation;
