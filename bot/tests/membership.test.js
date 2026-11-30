@@ -26,11 +26,11 @@ test('membership opt-in, room isolation, owner authorization, fold, dedup and pe
 });
 test('ignore non-open rooms, unknown rooms, invalid IDs and self',async()=>{const m=createMembership({botId:()=> '10',allowedRooms:new Set(['1']),send:async()=>{throw Error('unexpected')}});const core=createCore({send:async()=>{}});m.register(core);await core.handle({text:'-입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});assert.equal(await m.handle('join',{...event(),room:{id:'1',isOpenChat:false}}),0);assert.equal(await m.handle('join',{...event(),members:[{id:'10',name:'봇'},{id:9007199254740992}]}),0);});
 
-test('join premium folded detail; leave contains only ID, timestamp and reply instruction without profile lookup',async()=>{
+test('join premium folded detail; leave contains premium details and reply instruction without profile lookup',async()=>{
  const messages=[],calls=[],send=async(r,t)=>messages.push(t);const m=createMembership({botId:()=> '10',send,getActivity:()=>({rejoins:2}),now:()=>Date.parse('2026-11-29T13:46:12Z'),lookupProfile:async(r,u)=>{calls.push([r,u]);return 'https://open.kakao.com/o/sExample';}});const core=createCore({send});m.register(core);
  await core.handle({text:'-입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  const e={...event(),members:[{id:'18500479612113742',name:'회원'}]};await m.handle('join',e);const [summary,detail]=messages.at(-1).split('\u200b'.repeat(1200));assert.equal(summary,'@회원님이 입장하셨습니다.');assert.equal(detail,'\n\n━━━━━━━━━━━━━━━━\n\n@회원님이 입장하셨습니다.\n\n01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘\n\n닉네임　: 회원\n아이디　: 18500479612113742\n오픈링크 : https://open.kakao.com/o/sExample\n\n02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬\n\n입장 시각 : 2026.11.29 22:46:12\n재입장　 : 2회\n\n━━━━━━━━━━━━━━━━');
- await m.handle('leave',e);const [leaveSummary,leaveDetail]=messages.at(-1).split('\u200b'.repeat(1200));assert.equal(leaveSummary,'@회원님이 퇴장하셨습니다.');assert.match(leaveDetail,/^\n\n아이디 : 18500479612113742\n퇴장 시각 : \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} KST\n\n관리자 · 답장 k로 강퇴$/);assert.deepEqual(calls,[['1','18500479612113742']]);
+ await m.handle('leave',e);const [leaveSummary,leaveDetail]=messages.at(-1).split('\u200b'.repeat(1200));assert.equal(leaveSummary,'@회원님이 퇴장하셨습니다.');assert.match(leaveDetail,/아이디　: 18500479612113742/);assert.match(leaveDetail,/퇴장 시각　: 2026\.11\.29 22:46:12/);assert.match(leaveDetail,/답장으로 k 입력 시/);assert.match(leaveDetail,/체류 시간　: 기록 없음/);assert.deepEqual(calls,[['1','18500479612113742']]);
 });
 test('join survives missing, invalid or failed profile lookup and timeout',async()=>{
  for(const lookupProfile of [async()=>'',async()=> 'https://example.com/o/sFake',async()=>{throw Error('no profile')},()=>new Promise(()=>{})]){
@@ -68,13 +68,13 @@ test('membership timeout preserves already confirmed profile type and name, no s
  assert.match(out.at(-1),/재입장　 : 확인 불가/);assert.match(out.at(-1),/오픈링크 : 없음/);
 });
 
-test('leave notice with known name never waits on profile lookup; missing name still has fallback',async()=>{
+test('leave notice with known name never waits on profile lookup; missing name uses cached fallback only',async()=>{
  const out=[],notices=[];let calls=0;
  const send=async(r,t,o)=>{out.push({t,o});return {body:{logId:'1234'}};};
- const m=createMembership({botId:()=> '10',send,lookupProfile:async()=>{calls++;return {name:'캐시 이름',url:'https://open.kakao.com/o/Example'};},onLeaveNotice:n=>notices.push(n)});
+ const m=createMembership({botId:()=> '10',send,lookupProfile:async()=>{calls++;return {name:'네트워크 이름'};},getLeaveProfile:()=>({name:'캐시 이름',profileType:3}),onLeaveNotice:n=>notices.push(n)});
  const core=createCore({send});m.register(core);await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
- await m.handle('leave',event());assert.equal(calls,0);assert.equal(notices[0].userId,'20');assert.doesNotMatch(out.at(-1).t,/오픈프로필|채팅방 :|퇴장 기록/);
- await m.handle('leave',{...event(),message:{logId:'101'},members:[{id:'30',name:''}]});assert.equal(calls,1);assert.match(out.at(-1).t,/@캐시 이름님이 퇴장하셨습니다/);assert.doesNotMatch(out.at(-1).t,/open.kakao.com/);assert.equal(notices.at(-1).userId,'30');
+ await m.handle('leave',event());assert.equal(calls,0);assert.equal(notices[0].userId,'20');assert.match(out.at(-1).t,/프로필　: 오픈프로필/);assert.doesNotMatch(out.at(-1).t,/채팅방 :|퇴장 기록/);
+ await m.handle('leave',{...event(),message:{logId:'101'},members:[{id:'30',name:''}]});assert.equal(calls,0);assert.match(out.at(-1).t,/@캐시 이름님이 퇴장하셨습니다/);assert.doesNotMatch(out.at(-1).t,/open.kakao.com/);assert.equal(notices.at(-1).userId,'30');
 });
 
 test('multiple joins can send cached results while an unrelated lookup is pending, and save profile after send',async()=>{
@@ -90,4 +90,24 @@ test('multiple joins can send cached results while an unrelated lookup is pendin
  finish({url:'https://open.kakao.com/o/Slow',profileType:3});
  assert.equal(await pending,2);
  assert.match(out[1],/^@느린 회원님이 입장하셨습니다/);
+});
+
+test('premium leave details use synchronous snapshots and preserve multi-member stay time before send',async()=>{
+ const at=Date.parse('2026-11-30T00:48:22Z'),out=[],notices=[];
+ const stats={lastJoin:at-((24+18)*60+16)*60000,presence:'in',rejoins:3,chats:1284,kicks:2};
+ let lookupCalls=0;
+ const m=createMembership({botId:()=> '10',now:()=>at,send:async(r,t,o)=>{out.push({t,o});return {body:{logId:'1234'}};},lookupProfile:()=>{lookupCalls++;throw Error('network not allowed');},getLeaveActivity:()=>({...stats}),getLeaveProfile:()=>({profileType:3}),getLeaveWarningCount:()=>0,onLeaveNotice:n=>notices.push(n)});
+ m.setAll('1',true);
+ const pending=m.handle('leave',{...event(),members:[{id:'20',name:'회원1'},{id:'30',name:'회원2'}]});
+ assert.equal(out.length,1);
+ stats.presence='out';
+ assert.equal(await pending,2);assert.equal(lookupCalls,0);
+ for(const {t,o} of out){
+  assert.match(t,/01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘/);assert.match(t,/프로필　: 오픈프로필/);
+  assert.match(t,/체류 시간　: 1일 18시간 16분/);assert.match(t,/재입장 횟수　: 3회/);
+  assert.match(t,/누적 채팅량　: 1,284회/);assert.match(t,/누적 경고　: 0회/);
+  assert.match(t,/누적 강퇴　: 2회/);assert.match(t,/답장으로 k 입력 시/);
+  assert.ok(o.mentions.length);
+ }
+ assert.equal(notices.length,2);
 });
