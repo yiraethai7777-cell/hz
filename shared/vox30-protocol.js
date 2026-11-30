@@ -449,7 +449,7 @@ function authenticatedRoleInvitation(packet,actorUserId,context) {
 }
 
 async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
-    servername,ca,onPacket,onAuthenticatedRoleInvitation,
+    servername,ca,onPacket,onAuthenticatedRoleInvitation,onAuthenticatedHandState,
     diagnosticActorUserId,roleInviteContext,eventAckContext,joinIpTls=false,tlsConnect=tls.connect}={}) {
   if(typeof host!=='string' || !/^[a-zA-Z0-9.:-]+$/.test(host) ||
       !Number.isInteger(port)||port<1||port>65535)
@@ -491,6 +491,22 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         const packet=codec.parse(buffer.subarray(0,12+n));
         buffer=buffer.subarray(12+n);
         if(onPacket)onPacket(packetSummary(packet,{actorUserId:diagnosticActorUserId}));
+        // Internal-only state callback; never add participant IDs to packet logs.
+        if(typeof onAuthenticatedHandState==='function'&&packet.status===0&&[11002,11003,11028,12011,12012,12014].includes(packet.method)){
+          try{
+            const body=packet.body??{},info={};
+            if(body.callId!=null)info.callId=checkedId(body.callId);
+            if(Array.isArray(body.speakerRequestor)&&body.speakerRequestor.length<=10000)
+              info.requestors=body.speakerRequestor.map(checkedId);
+            if(packet.method===12011&&body.event!=null&&body.destId!=null){
+              const event=integer(body.event);
+              if(event===11||event===12){info.event=event;info.target=checkedId(body.destId);}
+            }
+            if(packet.method===12014&&['enable_req_speaker_permission','disable_req_speaker_permission'].includes(body.control))
+              info.handEnabled=body.control==='enable_req_speaker_permission';
+            if(Object.hasOwn(info,'requestors')||info.event||Object.hasOwn(info,'handEnabled'))onAuthenticatedHandState(info);
+          }catch{/* Ignore invalid state notifications; do not disrupt transport. */}
+        }
         // Do not expose raw BSON/recipient ID in public packet logs.
         if(typeof onAuthenticatedRoleInvitation==='function'){
           const invite=authenticatedRoleInvitation(packet,diagnosticActorUserId,roleInviteContext);
