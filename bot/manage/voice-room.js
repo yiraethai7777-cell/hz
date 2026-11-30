@@ -224,8 +224,9 @@ function registerVoiceRoom(core, {
       if(state.localActive===false)return '봇이 현재 보룸에 참여 중이 아닙니다.';
       const available = role === 'moderator' ? state.moderatorAutoAcceptAvailable : state.speakerAutoAcceptAvailable;
       if (!available) return label + ' 권한 받기 기능은 개발 중입니다.';
-      if(state.role===role||state.role==='moderator')return '봇이 이미 '+label+' 권한을 가지고 있습니다.';
       const result = await adapter.acceptRole({ roomId, role });
+      if(result?.reason==='already-granted')return '봇이 이미 '+label+' 권한을 가지고 있습니다.';
+      if(result?.reason==='role-unconfirmed')return '봇의 현재 보룸 권한을 확인하지 못했습니다.';
       return result?.verified===true?label+' 권한을 수락하였습니다.':result?.handled
         ? label + ' 권한 수락 요청을 보냈습니다. 참가자 목록에서 권한을 확인해 주세요.'
         : '현재 수락할 수 있는 ' + label + ' 초대를 확인하지 못했습니다.';
