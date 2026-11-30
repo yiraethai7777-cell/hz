@@ -131,12 +131,26 @@ async function changeVoiceRoomTitle({connection,userId,callId,title,stillAuthori
 }
 
 // Port of RoomControls.control and update_room_content notice branch.
+function updateRoomHands(state,info,callId){
+  if(info.callId&&callId&&info.callId!==String(callId))return;
+  if(Array.isArray(info.requestors))state.requestors=new Set(info.requestors);
+  else if(info.event===11||info.event===12){
+    state.requestors??=new Set();
+    if(info.event===11)state.requestors.add(info.target);
+    else state.requestors.delete(info.target);
+  }
+  if(typeof info.handEnabled==='boolean')state.handEnabled=info.handEnabled;
+}
 async function controlVoiceRoom({connection,userId,callId,action,targetUserId,content,stillAuthorized,state}){
   const uid=checkedId(userId),identity=voiceIdentity(uid,callId);
   if(!await stillAuthorized())return {requestAccepted:false};
   const snapshot=await connection.requestExact(12012,identity,{requireResCode:true});
   const members=snapshot?.members;
   if(!members||integer(members.type??0)!==1||!members.full||!Array.isArray(members.full.moderators))return {roleUnconfirmed:true};
+  if(Array.isArray(snapshot.speakerRequestor)){
+    try{updateRoomHands(state,{requestors:snapshot.speakerRequestor.map(checkedId)},callId);}catch{}
+  }
+  if(typeof snapshot.vrInfo?.enableReqSpkPermit==='boolean')state.handEnabled=snapshot.vrInfo.enableReqSpkPermit;
   const roles=new Map();
   const flag=(value,bit)=>value==null?null:Boolean(integer(value)&bit);
   for(const [group,role] of [['moderators','moderator'],['speakers','speaker'],['listeners','listener']]){
@@ -146,7 +160,7 @@ async function controlVoiceRoom({connection,userId,callId,action,targetUserId,co
       const id=checkedId(row.userId);
       if(roles.has(id))return {roleUnconfirmed:true};
       roles.set(id,{id,role,mic:typeof row.mic==='boolean'?row.mic:flag(row.option,1),
-        hand:flag(row.option,2),voiceFilter:integer(row.voiceFilter??0)});
+        hand:state.requestors?.has(id)===true?true:typeof row.speakerRequested==='boolean'?row.speakerRequested:flag(row.option,2),voiceFilter:integer(row.voiceFilter??0)});
     }
   }
   const own=roles.get(uid);
@@ -239,6 +253,7 @@ function createVox30Adapter({
     async({roomId,actorUserId,invitation})=>{
       if(active||!invitation)throw Error('VOX 참가 대상 세션이 없습니다.');
       let peer=null,session=null;
+      const roomControlState={};
       try{
         if(!sourceJoin)peer=await rtcFactory({actorUserId,chatId:roomId,role:'listener'});
         if(!sourceJoin&&(!peer||typeof peer.createOffer!=='function'||
@@ -252,6 +267,7 @@ function createVox30Adapter({
           userType:sourceJoin?1:userTypeForRoom({chatId:roomId}),...(connect?{connect}:{}),
           transport:{
             ...transport,diagnosticActorUserId:userId,
+            onAuthenticatedHandState(info){updateRoomHands(roomControlState,info,invitation.callId);},
             onPacket(packet) {
               transport?.onPacket?.(packet);
               if(active?.chatId!==roomId)return;
@@ -278,7 +294,7 @@ function createVox30Adapter({
         else peer={getState:()=>({connectionState:'new',audioTxMode:'receive-only'}),close:async()=>{}};
         if(active)throw Error('다른 보이스룸이 이미 활성화되어 있습니다.');
         const current={chatId:roomId,session,peer,timer:null,
-          createdAt:Date.now(),pingReplies:0,joinedExisting:true};
+          createdAt:Date.now(),pingReplies:0,joinedExisting:true,roomControlState};
         active=current;
         participant.activate({roomId,callId:session.callId});
         startKeepalive(current);
@@ -464,6 +480,7 @@ function createVox30Adapter({
       let peer=null,session=null;
       let observedModerator=null;
       let observedOwnRole=null;
+      const roomControlState={};
       try {
         if(await verifyMembership({actorUserId:userId,chatId})!==true)
           throw Error('VOX 실행 계정의 오픈채팅 참여를 확인할 수 없습니다.');
@@ -485,6 +502,7 @@ function createVox30Adapter({
           transport:{
             ...transport,
             diagnosticActorUserId:userId,
+            onAuthenticatedHandState(info){updateRoomHands(roomControlState,info,session?.callId);},
             onAuthenticatedRoleInvitation(info) {
               // Trust only a matched actor + same active VOX call. Never
               // authorize invitations copied from chat attachments.
@@ -558,7 +576,7 @@ function createVox30Adapter({
           '; unit interpretation unverified');
         active={chatId,session,peer,timer:null,
           createdAt:Date.now(),pingReplies:0,lastModerator:observedModerator,
-          lastOwnRole:observedOwnRole};
+          lastOwnRole:observedOwnRole,roomControlState};
         if(session.callId!=null){
           participant.activate({roomId:chatId,callId:session.callId});
         }
@@ -840,4 +858,4 @@ function createVox30Adapter({
   };
 }
 
-module.exports={controlVoiceRoom,createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles,leaveVoiceRoom};
+module.exports={updateRoomHands,controlVoiceRoom,createVox30Adapter,createCodec,sessionTerminationEvidence,changeVoiceRoomTitle,grantVoiceRole,readVoiceRoles,leaveVoiceRoom};
