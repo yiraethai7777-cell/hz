@@ -181,6 +181,13 @@ function createMultiRoomAdapter({createAdapter,maxRooms=1,joinTrialEnabled=false
         }
       }finally{negotiating=false;}
     },
+    async controlRoom(request={}){
+      ensureOpen();
+      const id=checkedId(request.roomId),item=sessions.get(id);
+      if(!item||item.phase!=='live')return {noLocalSession:true};
+      if(typeof item.adapter.controlRoom!=='function')return {unavailable:true};
+      return item.adapter.controlRoom({...request,roomId:id});
+    },
     async grantRole(request={}){
       ensureOpen();
       const id=checkedId(request.roomId),item=sessions.get(id);
