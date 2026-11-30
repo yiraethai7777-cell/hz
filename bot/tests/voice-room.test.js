@@ -221,3 +221,34 @@ test('normal departure sends hangup only when another moderator remains and memb
   assert.deepEqual(calls,c.send?[12012,11008]:[12012]);
  }
 });
+
+test('authenticated speaker and moderator invitations are automatically accepted once for the active call',async()=>{
+ const {createParticipationController}=require('../../shared/vox30-participation');
+ const {authenticatedRoleInvitation}=require('../../shared/vox30-protocol');
+ const calls=[];
+ let finishSpeaker;
+ const speakerResponse=new Promise(resolve=>{finishSpeaker=resolve;});
+ const p=createParticipationController({actorUserId:'2',manualOnly:false,
+  acceptSpeakerTransport:async x=>{calls.push(['speaker',x]);return speakerResponse;},
+  acceptModeratorTransport:async x=>{calls.push(['moderator',x]);return {requestAccepted:true,verified:true};}});
+ p.activate({roomId:'1',callId:'3'});
+ const invite=(event,destId='2',callId='3')=>authenticatedRoleInvitation({method:12011,status:0,body:{event,destId,callId}},'2',{callId:'3',allowSelfSentinel:true});
+ assert.equal(invite(21,'9'),null);
+ assert.equal(invite(21,'2','4'),null);
+ assert.equal(invite(22),null);
+ await p.receiveAuthenticatedInvitation({...invite(33),roomId:'8'});
+ assert.equal(calls.length,0);
+ const pending=p.receiveAuthenticatedInvitation({...invite(33),roomId:'1'});
+ assert.equal(calls.length,1);
+ await p.receiveAuthenticatedInvitation({...invite(33),roomId:'1'});
+ assert.equal(calls.length,1);
+ finishSpeaker({requestAccepted:true,verified:true});
+ assert.deepEqual(await pending,{handled:true,verified:true,awaitingRoster:false});
+ assert.equal(p.status('1').role,'speaker');
+ assert.deepEqual(await p.receiveAuthenticatedInvitation({...invite(21,'-1'),roomId:'1'}),{handled:true,verified:true,awaitingRoster:false});
+ assert.equal(p.status('1').role,'moderator');
+ assert.deepEqual(calls,[['speaker',{roomId:'1',callId:'3',actorUserId:'2'}],['moderator',{roomId:'1',callId:'3',actorUserId:'2'}]]);
+ p.release();
+ await p.receiveAuthenticatedInvitation({...invite(33),roomId:'1'});
+ assert.equal(calls.length,2);
+});
