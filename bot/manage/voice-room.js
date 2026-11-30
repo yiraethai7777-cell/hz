@@ -221,6 +221,7 @@ function registerVoiceRoom(core, {
     });
     const accept=async ({ roomId }, adapter) => {
       const state = await adapter.status({ roomId });
+      if(state.localActive===false)return '봇이 현재 보룸에 참여 중이 아닙니다.';
       const available = role === 'moderator' ? state.moderatorAutoAcceptAvailable : state.speakerAutoAcceptAvailable;
       if (!available) return label + ' 권한 받기 기능은 개발 중입니다.';
       if(state.role===role||state.role==='moderator')return '봇이 이미 '+label+' 권한을 가지고 있습니다.';
