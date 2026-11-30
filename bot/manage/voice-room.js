@@ -61,6 +61,21 @@ function registerVoiceRoom(core, {
     }
   });
 
+  register('보룸제목변경', '보이스룸 제목 변경 (제목)', async ({ roomId, args }, adapter) => {
+    const title=args.join(' ').trim();
+    if(!title)return '사용법 : -보룸제목변경 (제목)';
+    if([...title].length>40 || /[\x00-\x1f\x7f]/u.test(title))return '보이스룸 제목은 40자까지 입력할 수 있습니다.';
+    if(typeof adapter.changeTitle!=='function')return '현재 보룸 제목을 변경할 수 없습니다.';
+    const result=await adapter.changeTitle({roomId,title});
+    if(result?.noLocalSession)return '봇이 현재 보룸에 참여 중이 아닙니다.';
+    if(result?.moderatorRequired)return '봇에게 보룸 진행자 권한이 필요합니다.';
+    if(result?.roleUnconfirmed)return '보룸 진행자 권한을 확인하지 못했습니다.';
+    if(result?.unchanged)return '이미 같은 보룸 제목입니다.';
+    if(result?.verified===true&&result?.requestAccepted===true)return '보룸 제목을 변경하였습니다.';
+    if(result?.requestAccepted===true)return '보룸 제목 변경 요청은 승인되었으나 변경 여부는 확인되지 않았습니다.';
+    return '보룸 제목 변경 요청을 처리하지 못했습니다.';
+  });
+
   register('보룸종료', '현재 방의 보이스룸 종료', async ({ roomId }, adapter) => {
     const state=await adapter.status?.({roomId});
     if(state?.stopAvailable===true){
