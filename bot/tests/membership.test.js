@@ -149,3 +149,17 @@ test('custom welcome preserves multiline emoji and links without a nickname plac
   assert.match(out.at(-1).t,/아이디　: 20/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('leave shows cached verified open profile link without network lookup',async()=>{
+ const out=[];let calls=0;
+ let profile={profileType:3,url:'https://open.kakao.com/o/Example'};
+ const m=createMembership({botId:()=> '10',send:async(r,t)=>out.push(t),getLeaveProfile:()=>profile,lookupProfile:()=>{calls++;throw Error('network not allowed');}});
+ m.setAll('1',true);
+ let log=100;const leave=()=>m.handle('leave',{...event(),message:{logId:String(++log)}});
+ await leave();assert.match(out.at(-1),/오픈링크 : https:\/\/open\.kakao\.com\/o\/Example/);
+ profile={profileType:3,url:'https://example.com/o/Fake'};
+ await leave();assert.match(out.at(-1),/오픈링크 : 확인 불가/);
+ profile={profileType:1,url:''};
+ await leave();assert.match(out.at(-1),/오픈링크 : 없음/);
+ assert.equal(calls,0);
+});
