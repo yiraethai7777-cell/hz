@@ -24,7 +24,7 @@ function stayText(start,end){if(!Number.isFinite(start)||start<=0||start>end)ret
 function leaveDetail({uid,name,profile,stats,warningCount,at}){
  const type=profile.type===3||profile.url?'오픈프로필':[1,2,4].includes(profile.type)?'일반/기본 프로필':'기록 없음';
  const joined=stats?.presence==='out'?null:stats?.lastJoin;
- return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type,'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
+ return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type+'\n오픈링크 : '+([1,2,4].includes(profile.type)?'없음':profile.url||'확인 불가'),'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
 }
 const DEFAULT_JOIN='{닉네임}님이 입장하셨습니다.';
 function validTemplate(v){return typeof v==='string'&&v.trim().length>0&&[...v].length<=1000&&!/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200c\u200e-\u200f\u202a-\u202e\u2066-\u2069]/u.test(v)&&v.split('{닉네임}').length<=2&&!/[{}]/u.test(v.replace('{닉네임}',''));}
