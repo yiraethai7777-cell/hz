@@ -469,16 +469,18 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
   let closed=false;
   let resolveClosed;
   const whenClosed=new Promise(resolve=>{resolveClosed=resolve;});
-  function fail() {
+  function fail(reason='local-close') {
     if(closed)return;
     closed=true;
     resolveClosed();
+    console.info('[VOICE VOX30] transport closed '+JSON.stringify({reason:typeof reason==='string'?reason:'local-close'}));
     for(const entry of pending){clearTimeout(entry.timer);entry.reject(Error('VOX 연결 종료'));}
     pending.clear();
     socket.destroy();
   }
-  socket.on('error',fail);
-  socket.on('close',fail);
+  socket.on('error',()=>fail('socket-error'));
+  socket.on('end',()=>{console.info('[VOICE VOX30] remote stream ended');});
+  socket.on('close',()=>fail('socket-close'));
   socket.on('data',chunk=>{
     try {
       if(!Buffer.isBuffer(chunk) || buffer.length+chunk.length>MAX_BODY_BYTES*2+24)
@@ -490,7 +492,10 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         if(buffer.length<12+n)break;
         const packet=codec.parse(buffer.subarray(0,12+n));
         buffer=buffer.subarray(12+n);
-        if(onPacket)onPacket(packetSummary(packet,{actorUserId:diagnosticActorUserId}));
+        if(onPacket){
+          try{onPacket(packetSummary(packet,{actorUserId:diagnosticActorUserId}));}
+          catch{console.warn('[VOICE VOX30] roster observer failed; transport retained');}
+        }
         // Internal-only state callback; never add participant IDs to packet logs.
         if(typeof onAuthenticatedHandState==='function'&&packet.status===0&&[11002,11003,11028,12011,12012,12014].includes(packet.method)){
           try{
@@ -517,6 +522,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
                 event,callPresent:packet.body.callId!=null,
                 contextReady:!!roleInviteContext?.callId,
                 targetPresent:packet.body.destId!=null,
+                knownFields:safeFieldKeys(packet.body).slice(0,24),
                 recognized:!!invite
               }));
             }catch{}
@@ -539,7 +545,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         const entry=[...pending].find(w=>w.methods.has(packet.method)&&w.nonce?.equals(packet.requestNonce))||[...pending].find(w=>!w.nonce&&w.methods.has(packet.method));
         if(entry){pending.delete(entry);clearTimeout(entry.timer);entry.resolve(packet);}
       }
-    }catch{fail();}
+    }catch{fail('receive-decode-failed');}
   });
   try {
     await new Promise((resolve,reject)=>{
