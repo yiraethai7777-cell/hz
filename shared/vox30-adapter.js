@@ -358,7 +358,7 @@ function createVox30Adapter({
       catch{return {requestAccepted:true,verified:false};}
     }finally{if(peer)try{await peer.close();}catch{}running=false;}
   }
-  async function release(current,{graceful=false}={}) {
+  async function release(current,{graceful=false,reason='local-release'}={}) {
     if(active!==current)return;
     active=null;
     participant.release();
@@ -370,7 +370,7 @@ function createVox30Adapter({
       current.session.conn.close();
     }
     try{await current.peer.close();}catch{}
-    console.info('[VOICE VOX30] local voice session released');
+    console.info('[VOICE VOX30] local voice session released '+JSON.stringify({reason}));
   }
   function startKeepalive(current) {
     const {conn,callId,csId}=current.session;
@@ -397,7 +397,7 @@ function createVox30Adapter({
       const mediaState=current.peer.getState?.()||{};
       const media=mediaState.connectionState??'unknown';
       if(media==='failed'||media==='closed'){
-        await release(current);
+        await release(current,{reason:'media-'+media});
         return;
       }
       waiting=true;
@@ -411,7 +411,7 @@ function createVox30Adapter({
           ' txFailed='+(mediaState.audioTxFailed===true));
       }catch{
         pong?.cancel();
-        await release(current);
+        await release(current,{reason:'heartbeat-send-failed'});
         return;
       }finally{
         if(!pong)waiting=false;
@@ -449,7 +449,7 @@ function createVox30Adapter({
       'media state may differ from VOX moderator mic state');
     current.timer=setInterval(()=>{void tick();},PING_INTERVAL_MS);
     current.timer.unref();
-    conn.whenClosed?.then(()=>release(current));
+    conn.whenClosed?.then(()=>release(current,{reason:'transport-closed'}));
     void tick();
   }
   return {
