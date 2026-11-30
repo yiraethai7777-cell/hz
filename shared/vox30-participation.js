@@ -15,7 +15,7 @@ function createParticipationController({
   joinTransport=null,
   acceptSpeakerTransport=null,
   acceptModeratorTransport=null,
-  now=Date.now,manualOnly=false,
+  now=Date.now,manualOnly=false,refreshOwnRole=null,
 }={}) {
   const actor=validatedId(actorUserId);
   if(!actor)throw Error('VOX 실행 계정 ID가 유효하지 않습니다.');
@@ -99,6 +99,23 @@ function createParticipationController({
     }else if(evidence.role==='speaker')invitations.delete('speaker');
     return true;
   }
+  async function refreshRole(id,call){
+    if(typeof refreshOwnRole!=='function')return true;
+    const current=active;
+    try{
+      const role=await refreshOwnRole({roomId:id,callId:call,actorUserId:actor});
+      if(active!==current||!active||active.roomId!==id||active.callId!==call)return false;
+      if(!['moderator','speaker','listener'].includes(role)){active.role=null;active.roleSource=null;return false;}
+      if(active.role!==role){
+        for(const [key,attempt] of attempts)if(attempt.state==='observed')attempts.delete(key);
+      }
+      active.role=role;active.roleSource='vox-12012-full-roster';
+      return true;
+    }catch{
+      if(active===current&&active){active.role=null;active.roleSource=null;}
+      return false;
+    }
+  }
   // Only a version-matched, authenticated call-server decoder may supply this.
   // No untrusted chat/LOCO invitation can trigger an acceptance request.
   async function receiveAuthenticatedInvitation({
@@ -108,11 +125,14 @@ function createParticipationController({
     if(authenticated!==true||!TARGET_ROLES.has(role)||!id||!call||
       validatedId(recipientUserId)!==actor)return {handled:false};
     if(!active||active.roomId!==id||active.callId!==call)return {handled:false};
-    if(active.role===role || active.role==='moderator')
+    invitations.set(role,{roomId:id,callId:call,at:now()});
+    if(!await refreshRole(id,call))return {handled:true,pending:true,reason:'role-unconfirmed'};
+    if(active.role===role || active.role==='moderator'){
+      invitations.delete(role);
       return {handled:false,reason:'already-granted'};
+    }
     if(attempts.get(role)?.state==='requested' &&
       attempts.get(role)?.callId===call)return {handled:false,reason:'duplicate'};
-    invitations.set(role,{roomId:id,callId:call,at:now()});
     if(manualOnly)return {handled:true,pending:true};
     const driver=role==='speaker'?acceptSpeakerTransport:acceptModeratorTransport;
     if(typeof driver!=='function')
@@ -137,10 +157,11 @@ function createParticipationController({
     if(!id||!active||active.roomId!==id||!TARGET_ROLES.has(role))
       return {handled:false,reason:'no-voice-session'};
     const call=active.callId;
-    const invite=usableInvitation(role,id,call);
-    if(!invite)return {handled:false,reason:'no-authenticated-invitation'};
+    if(!await refreshRole(id,call))return {handled:false,reason:'role-unconfirmed'};
     if(active.role===role||active.role==='moderator')
       return {handled:false,reason:'already-granted'};
+    const invite=usableInvitation(role,id,call);
+    if(!invite)return {handled:false,reason:'no-authenticated-invitation'};
     const driver=role==='speaker'?acceptSpeakerTransport:acceptModeratorTransport;
     if(typeof driver!=='function')return {handled:false,reason:'protocol-unverified'};
     if(attempts.get(role)?.state==='requested')return {handled:false,reason:'already-requested'};
