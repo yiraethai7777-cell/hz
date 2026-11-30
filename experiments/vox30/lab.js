@@ -10,13 +10,13 @@ function createLabAdapter({
   actorUserId,cfg,entryHost,entryPort,appVer,
   credentialsForRoom,verifyMembership,
   rtcConfig,iceTimeoutMs,connect,userTypeForRoom,enableSilentAudio=false,
-  hangupTransport=null,unsafeStopExperiment=false,hangup10008Trial=false,
+  hangupTransport=null,sourceHangup=false,unsafeStopExperiment=false,hangup10008Trial=false,
   experimentalJoin=false,acceptSpeakerTransport=null,acceptModeratorTransport=null,
 }={}) {
   return createVox30Adapter({
     actorUserId,cfg,entryHost,entryPort,appVer,
     codec:createCodec({seed:seedCbcBytes()}),
-    credentialsForRoom,verifyMembership,userTypeForRoom,hangupTransport,
+    credentialsForRoom,verifyMembership,userTypeForRoom,hangupTransport,sourceHangup,
     unsafeStopExperiment,hangup10008Trial,experimentalJoin,
     acceptSpeakerTransport,acceptModeratorTransport,
     rtcFactory:({role}={})=>createWebRtcPeer({
