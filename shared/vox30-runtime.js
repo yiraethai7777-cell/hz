@@ -60,6 +60,7 @@ function createBotVoiceAdapter(client, env = process.env) {
     appVer,
     enableSilentAudio: env.NEXI_VOX_TX_SILENCE !== '0',
     experimentalJoin,
+    sourceHangup:true,
     credentialsForRoom: () => auth.getCredentials(),
     verifyMembership({ actorUserId, chatId }) {
       const room = auth.localRoomEvidence({ actorUserId, chatId });
