@@ -60,7 +60,7 @@ function createBotVoiceAdapter(client, env = process.env) {
     appVer,
     enableSilentAudio: env.NEXI_VOX_TX_SILENCE !== '0',
     experimentalJoin,
-    sourceHangup:true,
+    sourceHangup:true,sourceJoin:true,sourceRoles:true,
     credentialsForRoom: () => auth.getCredentials(),
     verifyMembership({ actorUserId, chatId }) {
       const room = auth.localRoomEvidence({ actorUserId, chatId });
@@ -77,7 +77,7 @@ function createBotVoiceAdapter(client, env = process.env) {
   });
   const slots = String(env.NEXI_VOX_MAX_ACTIVE_ROOMS ?? '1').trim().toLowerCase();
   return slots === 'unlimited' || (/^[0-9]+$/.test(slots) && Number(slots) >= 2)
-    ? createMultiRoomAdapter({ createAdapter, maxRooms: Infinity, joinTrialEnabled: experimentalJoin })
+    ? createMultiRoomAdapter({ createAdapter, maxRooms: Infinity, joinTrialEnabled: true })
     : createAdapter();
 }
 
