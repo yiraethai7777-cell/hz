@@ -510,6 +510,17 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         // Do not expose raw BSON/recipient ID in public packet logs.
         if(typeof onAuthenticatedRoleInvitation==='function'){
           const invite=authenticatedRoleInvitation(packet,diagnosticActorUserId,roleInviteContext);
+          if(packet.method===METHODS.ROOM_EVENT&&packet.status===0&&packet.body?.event!=null){
+            try{
+              const event=integer(packet.body.event);
+              if([21,31,33].includes(event))console.info('[VOICE ROLE] invitation diagnostic '+JSON.stringify({
+                event,callPresent:packet.body.callId!=null,
+                contextReady:!!roleInviteContext?.callId,
+                targetPresent:packet.body.destId!=null,
+                recognized:!!invite
+              }));
+            }catch{}
+          }
           if(invite){
             try{
               Promise.resolve(onAuthenticatedRoleInvitation(invite))
@@ -922,7 +933,11 @@ async function createVoiceRoom({cfg,chatId,title,oauthToken,deviceUuid,sdp,
   }
   // The call server may emit a roster BEFORE the 11028/11003 pair resolves.
   // Keep only a bounded count; neither raw member records nor ids are retained.
-  const eventTransport={...transport,onPacket(packet){
+  const eventTransport={...transport,
+    // Bind invitations to the server-confirmed call, including events whose
+    // callId is omitted and whose destination is the documented self sentinel.
+    roleInviteContext:{get callId(){return eventAckCallId;},get allowSelfSentinel(){return eventAckCallId!=null;}},
+    onPacket(packet){
     transport.onPacket?.(packet);
     if(!isRoomEvent(packet))return;
     if(eventAckCallId){void ackRoomEvent();return;}
