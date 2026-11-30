@@ -105,3 +105,13 @@ test('timing requires same confirmed call, preserves duplicate invite time, and 
  assert.equal(observe(msg('vr_bye','1003',callId,at+7000),at+7000),true);
  assert.deepEqual(await getTiming(null,roomId,{now:()=>at+8000,inspect:async()=>({ready:false,reason:'not-live'})}),{state:'ended'});
 });
+
+test('normal hangup requires same-call server termination and refuses non-sole moderator',async()=>{
+ let result={requestAccepted:true},confirmed=true,closed=0;
+ const adapter={status:async()=>({stopAvailable:true,localActive:true,localCallId:'3'}),stop:async x=>{assert.deepEqual(x,{roomId:'1',voiceRoomId:'3'});return result;},disconnect:()=>assert.fail('unexpected disconnect')};
+ const {run,replies}=setup(adapter,undefined,(r,c)=>{assert.equal(r,'1');assert.equal(c,'3');return {wait:async()=>confirmed,close:()=>closed++}});
+ await run('-보룸종료');assert.match(replies.at(-1),/보룸을 종료하였습니다/);
+ confirmed=false;await run('-보룸종료');assert.match(replies.at(-1),/실제 종료 여부는 확인되지 않았습니다/);
+ result={soleModeratorRequired:true};await run('-보룸종료');assert.match(replies.at(-1),/유일한 진행자/);
+ assert.equal(closed,3);
+});
