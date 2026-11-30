@@ -165,3 +165,22 @@ test('leave shows cached verified open profile link without network lookup',asyn
  await leave();assert.match(out.at(-1),/오픈링크 : 없음/);
  assert.equal(calls,0);
 });
+
+test('kick is distinct from voluntary leave, preserves details, and shares departure dedup and toggle',async()=>{
+ const out=[],notices=[];let rejectMention=false;
+ const m=createMembership({botId:()=> '10',send:async(r,t,o)=>{if(rejectMention&&o?.mentions)throw Error('mention rejected');out.push(t);},onLeaveNotice:n=>notices.push(n),getLeaveProfile:()=>({profileType:3,url:'https://open.kakao.com/o/Example'})});
+ assert.equal(await m.handle('kick',event()),0);
+ m.setAll('1',true);
+ assert.equal(await m.handle('kick',event()),1);
+ assert.equal(out.at(-1).split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 벤당하셨습니다.');
+ assert.match(out.at(-1),/벤 시각/);
+ assert.match(out.at(-1),/오픈링크 : https:\/\/open\.kakao\.com\/o\/Example/);
+ assert.doesNotMatch(out.at(-1),/퇴장하셨습니다|퇴장 시각/);
+ assert.equal(await m.handle('leave',event()),0);
+ assert.equal(await m.handle('leave',{...event(),message:{logId:'101'}}),1);
+ assert.match(out.at(-1),/^@테스트 사용자님이 퇴장하셨습니다/);
+ rejectMention=true;
+ assert.equal(await m.handle('kick',{...event(),message:{logId:'102'}}),1);
+ assert.match(out.at(-1),/^테스트 사용자님이 벤당하셨습니다/);
+ assert.equal(notices.length,3);
+});
