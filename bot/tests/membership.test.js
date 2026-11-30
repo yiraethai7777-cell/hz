@@ -127,10 +127,25 @@ test('custom join message is room scoped, persisted while disabled, mentions exa
  assert.deepEqual(out.at(-1).o.mentions,[{userId:'20',at:['환영합니다, @'.length],len:'테스트 사용자'.length}]);
  assert.match(out.at(-1).t,/아이디　: 20/);
  await m.handle('join',event('2'));assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
- await cmd('-입장변경 닉네임 없는 문구');assert.match(out.at(-1).t,/정확히 한 번/);
+ await cmd('-입장변경 {닉네임} {닉네임}');assert.match(out.at(-1).t,/최대 한 번/);
  await cmd('-입장변경 초기화');
  await m.handle('join',{...event(),message:{logId:'101'}});
  assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
  assert.ok(keys.every(k=>k==='membership-settings.json'));
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('custom welcome preserves multiline emoji and links without a nickname placeholder',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bot-join-multiline-'));const out=[];
+ try{
+  const send=async(r,t,o)=>out.push({r,t,o}),opts={dir,botId:()=> '10',send};
+  let m=createMembership(opts),core=createCore({send});m.register(core);
+  const text='어서오세요🙇🏻‍♀️ 반갑습니다!\n공지사항 필독 부탁드립니다 ₍ᐢ..ᐢ₎♡̷\n\n👉🏻오픈프로필 변경✅\n\n디스코드 서버 링크⬇️⤵️\nhttps://discord.gg/Example';
+  await core.handle({text:'-입장변경 '+text.replace(/\n/g,'\r\n'),roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+  m=createMembership(opts);m.setAll('1',true);
+  await m.handle('join',event());
+  assert.equal(out.at(-1).t.split('\u200b'.repeat(1200))[0],text);
+  assert.equal(out.at(-1).o,undefined);
+  assert.match(out.at(-1).t,/아이디　: 20/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
