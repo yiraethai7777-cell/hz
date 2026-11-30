@@ -497,7 +497,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
             }
           }
         }
-        const entry=[...pending].find(w=>w.methods.has(packet.method));
+        const entry=[...pending].find(w=>w.methods.has(packet.method)&&w.nonce?.equals(packet.requestNonce))||[...pending].find(w=>!w.nonce&&w.methods.has(packet.method));
         if(entry){pending.delete(entry);clearTimeout(entry.timer);entry.resolve(packet);}
       }
     }catch{fail();}
@@ -516,13 +516,13 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
     });
   } catch(e){fail();throw e;}
 
-  function wait(...methods) {
+  function waitFor(methods,nonce=null) {
     if(closed)throw Error('VOX 연결이 종료됐습니다.');
     if(!methods.length||methods.some(m=>!Number.isInteger(m)||m<0||m>65535))
       throw Error('VOX 대기 method 오류');
     let entry;
     const promise=new Promise((resolve,reject)=>{
-      entry={methods:new Set(methods),resolve,reject,timer:null};
+      entry={methods:new Set(methods),nonce,resolve,reject,timer:null};
       entry.timer=setTimeout(()=>{
         pending.delete(entry);
         reject(Error('VOX 서버 응답 시간 초과'));
@@ -534,6 +534,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
       if(pending.delete(entry)){clearTimeout(entry.timer);entry.reject(Error('VOX 대기 취소'));}
     }};
   }
+  function wait(...methods){return waitFor(methods);}
   async function send(method,data,requestNonce) {
     if(closed)throw Error('VOX 연결이 종료됐습니다.');
     const bytes=codec.frame(method,data,requestNonce);
@@ -548,6 +549,17 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
       const packet=await w.promise;
       const status=integer(packet.body.resCode ?? 0);
       if(status!==0)throw Error('VOX 응답 거절: method='+method+' resCode='+status);
+      return packet.body;
+    }catch(e){w.cancel();throw e;}
+  }
+  async function requestExact(method,data,{requireResCode=false}={}) {
+    let nonce;do{nonce=crypto.randomBytes(4);}while([...pending].some(w=>w.nonce?.equals(nonce)));
+    const w=waitFor([method],nonce);
+    try{
+      await send(method,data,nonce);
+      const packet=await w.promise;
+      if(packet.status!==0||(requireResCode&&packet.body.resCode==null)||integer(packet.body.resCode??0)!==0)
+        throw Error('VOX 요청이 승인되지 않았습니다.');
       return packet.body;
     }catch(e){w.cancel();throw e;}
   }
@@ -571,7 +583,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
       try{socket.end();}catch{fail();finish();}
     });
   }
-  return {wait,send,request,close:fail,closeGracefully,whenClosed};
+  return {wait,send,request,requestExact,close:fail,closeGracefully,whenClosed};
 }
 
 function validateCfg(cfg) {
