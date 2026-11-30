@@ -429,18 +429,20 @@ function packetSummary(packet,{actorUserId}={}) {
 // 33=speaker invitation; 22=REVOKED speaker permission (not an invitation).
 // Never trust chat attachments for role invitations. Read only the authenticated
 // VOX TLS/decrypted BSON packet and bind an exact target/call identity.
-function authenticatedRoleInvitation(packet,actorUserId) {
+function authenticatedRoleInvitation(packet,actorUserId,context) {
   if(packet?.method!==METHODS.ROOM_EVENT||packet.status!==0)return null;
   const roleCode=(()=>{
     try{return integer(packet.body?.event);}catch{return null;}
   })();
-  const role=roleCode===21?'moderator':roleCode===33?'speaker':null;
+  const role=roleCode===21?'moderator':(roleCode===33||roleCode===31&&context?.allowSelfSentinel)?'speaker':null;
   if(!role)return null;
   let actor,recipient,callId;
   try{
     actor=checkedId(actorUserId);
-    recipient=checkedId(packet.body?.destId);
-    callId=checkedId(packet.body?.callId);
+    const dest=String(packet.body?.destId??'');
+    recipient=dest==='-1'&&context?.allowSelfSentinel?actor:checkedId(dest);
+    callId=checkedId(packet.body?.callId??context?.callId);
+    if(context?.callId&&callId!==context.callId)return null;
   }catch{return null;}
   if(actor!==recipient)return null;
   return {recipientUserId:actor,callId,role,authenticated:true};
@@ -448,7 +450,7 @@ function authenticatedRoleInvitation(packet,actorUserId) {
 
 async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
     servername,ca,onPacket,onAuthenticatedRoleInvitation,
-    diagnosticActorUserId,tlsConnect=tls.connect}={}) {
+    diagnosticActorUserId,roleInviteContext,eventAckContext,tlsConnect=tls.connect}={}) {
   if(typeof host!=='string' || !/^[a-zA-Z0-9.:-]+$/.test(host) ||
       !Number.isInteger(port)||port<1||port>65535)
     throw Error('VOX TLS 목적지 오류');
@@ -487,7 +489,7 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
         if(onPacket)onPacket(packetSummary(packet,{actorUserId:diagnosticActorUserId}));
         // Do not expose raw BSON/recipient ID in public packet logs.
         if(typeof onAuthenticatedRoleInvitation==='function'){
-          const invite=authenticatedRoleInvitation(packet,diagnosticActorUserId);
+          const invite=authenticatedRoleInvitation(packet,diagnosticActorUserId,roleInviteContext);
           if(invite){
             try{
               Promise.resolve(onAuthenticatedRoleInvitation(invite))
@@ -496,6 +498,12 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
               console.warn('[VOICE VOX30] authenticated invitation handler failed');
             }
           }
+        }
+        if(eventAckContext&&packet.status===0&&[11003,12011,12014].includes(packet.method)&&
+            (packet.method===11003||packet.body?.event!=null||packet.body?.members||packet.body?.control)){
+          const {cfg,callId}=eventAckContext;
+          if(packet.body?.callId==null||String(packet.body.callId)===callId)
+            void send(packet.method,getEventAckBody(cfg,callId),packet.requestNonce).catch(()=>{});
         }
         const entry=[...pending].find(w=>w.methods.has(packet.method)&&w.nonce?.equals(packet.requestNonce))||[...pending].find(w=>!w.nonce&&w.methods.has(packet.method));
         if(entry){pending.delete(entry);clearTimeout(entry.timer);entry.resolve(packet);}
@@ -727,6 +735,34 @@ async function joinVoiceRoomTrial({cfg,chatId,callId,
   }
 }
 
+// Existing-room login from the supplied source: no initial media offer.
+async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,appVer,userType=1,
+  entryHost,entryPort=9282,codec,connect=voxConnect,transport={},invitation}={}){
+  validateCfg(cfg);checkedAppVersion(appVer);
+  const id=checkedId(chatId),call=checkedId(callId),uid=new I64(checkedId(cfg.userId));
+  if(invitation?.roomId!==id||String(invitation?.callId)!==call||!invitation.hostV4)
+    throw Error('현재 보이스룸 접속 정보가 없습니다.');
+  if(typeof oauthToken!=='string'||!oauthToken.trim()||typeof deviceUuid!=='string'||!deviceUuid.trim()||![1,2,3].includes(userType))
+    throw Error('VOX 인증 정보가 유효하지 않습니다.');
+  const server=await getCallServer({cfg,chatId:id,entryHost,entryPort,codec,connect,appVer,transport});
+  if(server.host!==invitation.hostV4)throw Error('VOX 초대 서버가 검색 결과와 일치하지 않습니다.');
+  let conn;
+  try{
+    conn=await connect({host:server.host,port:server.port,codec,...transport,
+      roleInviteContext:{callId:call,allowSelfSentinel:true},
+      eventAckContext:{cfg,callId:call}});
+    const response=await conn.requestExact(11002,{userId:uid,devType:new I32(4),sKey:'',
+      oauthToken,duuid:deviceUuid,appVer,lang:'ko',country:'KR',voxVer:new I32(5),
+      callId:new I64(call),...(cfg.carrierId===undefined?{}:{carrierId:cfg.carrierId,simOperator:cfg.carrierId}),
+      netType:new I32(2),isRoaming:new I32(0),mobileNetType:new I32(0),mediaType:new I32(1),
+      chatId:new I64(id),devInfo:commonDevice(cfg,true),
+      sdp:{sdp:'',sdpType:new I32(1),sdpUserId:uid},userType:new I32(userType)},{requireResCode:true});
+    if(response.callId!=null&&checkedId(response.callId)!==call)throw Error('VOX 통화 ID 불일치');
+    const csId=response.csId==null||String(response.csId)==='0'?'0':checkedId(response.csId);
+    return {conn,callId:call,csId,requestAccepted:true,verified:false,controlOnly:true};
+  }catch(e){try{conn?.close();}catch{}throw e;}
+}
+
 // Based on the public veropy VOX 3.0 create/event reference.
 // 11003 and 12011 server notifications need the same identity/call payload.
 // The server's message type and response acceptance remain independently checked.
@@ -906,7 +942,7 @@ async function createVoiceRoom({cfg,chatId,title,oauthToken,deviceUuid,sdp,
   finally{outcome?.cancel();ack?.cancel();}
 }
 
-module.exports={
+module.exports={joinVoiceRoomControl,
   VOX_IV,METHODS,I32,I64,integer,checkedId,validateTitle,pkcs7Pad,pkcs7Unpad,
   nativeSeedCbc,createCodec,parseServerAddress,voxConnect,checkedAppVersion,
   getDiscoveryBody,getCreateBody,getLoginTrialBody,joinVoiceRoomTrial,
