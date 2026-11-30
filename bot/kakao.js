@@ -121,10 +121,21 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
     const meta=await voiceInvites.inspectServerVoiceMeta(client,r);
     if(meta.ready)return meta.invitation;
     if(meta.reason==='not-live')return {unavailableReason:'not-live'};
+    const reply=require('./manage/targets').directMessageReference(event?.msg);
+    if(reply?.logId&&meta.live===true){
+      try{
+        const message=await fetchDisplayMessage(r,reply.logId);
+        if(String(message?.room?.id)===r&&String(message?.message?.logId)===reply.logId){
+          voiceInvites.observe(message,Date.now(),{fromHistory:true});
+          const recovered=voiceInvites.resolve(r);
+          if(recovered)return recovered;
+        }
+      }catch{}
+    }
     const maxLogId=event?.msg?.message?.logId??event?.msg?.raw?.chatLog?.logId;
     const recovered=await voiceInvites.recover(client,r,Date.now(),{maxLogId});
     console.info('[VOICE JOIN] invitation lookup '+JSON.stringify({meta:meta.reason,history:recovered.reason,ready:recovered.recovered===true}));
-    return voiceInvites.resolve(r)??undefined;
+    return voiceInvites.resolve(r)??(meta.live===true?{unavailableReason:'missing-call-id'}:undefined);
   },
  });
  warnings.register(core);
