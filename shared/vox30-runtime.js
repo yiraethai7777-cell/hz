@@ -71,7 +71,7 @@ function createBotVoiceAdapter(client, env = process.env) {
       return type === 1 ? 3 : type === 4 ? 2 : 1;
     },
     connect(options) {
-      if (!isPublicIpv4(options.host)) throw new Error('Invalid VOX server address');
+      if (!isPublicIpv4(options.host)) throw Object.assign(new Error('Invalid VOX server address'),{voxTlsCode:'VOX_ADDRESS_REJECTED'});
       return voxConnect({ ...options, servername: 'kakao.com' });
     },
   });
