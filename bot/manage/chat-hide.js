@@ -92,8 +92,8 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
  async function observe(msg,e){
   const r=id(e.roomId);
   if(!permitted(r)||msg?.room?.isOpenChat!==true)return false;
-  if(excluded().has(id(e.userId)))return false;
   const entry=remember(r,msg,e);
+  if(excluded().has(id(e.userId)))return false;
   if(!entry||(!enabled.has(r)&&!financeEnabled.has(r)))return false;
   const {item}=entry,bot=id(botId());
   if(!bot||item.user===bot||listAdmins(r).includes(item.user)||[1,4].includes(Number(msg.sender?.type)))return false;
@@ -156,22 +156,22 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    record(r,e,'-'+name,result,{user:u});
    return format('ADMIN',result+'\\n아이디 : '+u);
   }});
-  core.register({name:'가리기',section:'MANAGEMENT',description:'이전 채팅 가리기 (개수, 봇 제외) / 원본 메시지 가리기 (답장)',execute:async e=>{
+  core.register({name:'가리기',section:'MANAGEMENT',description:'이전 채팅 가리기 (개수, 봇 포함) / 원본 메시지 가리기 (답장)',execute:async e=>{
    const r=id(e.roomId),anchor=id(e.msg?.message?.logId??e.msg?.logId);
    if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    if(!e.args.length&&directMessageReference(e.msg))return hideReply(r,e,anchor);
    if(e.args.length!==1||!/^[1-9]\d*$/.test(e.args[0])||Number(e.args[0])>MAX)return format('ADMIN','사용법 : -가리기 (1~'+MAX+'개) / 원본 메시지에 답장으로 -가리기');
    if(!anchor)return format('ADMIN','명령어 위치를 확인할 수 없습니다.');
-   const n=Number(e.args[0]),bots=excluded();
-   const live=rows(r).filter(x=>!bots.has(x.user)&&BigInt(x.log)<BigInt(anchor)).slice(-n).reverse();
+   const n=Number(e.args[0]);
+   const live=rows(r).filter(x=>BigInt(x.log)<BigInt(anchor)).slice(-n).reverse();
    let selected=live;
    // Prefer actual live observations when sufficient. History is a fallback
    // only when the bot has not seen enough messages (e.g. after reconnect).
    if(live.length<n&&loadHistory){
-    try{selected=await loadHistory(r,anchor,n,{excludedUsers:[...bots]});}
+    try{selected=await loadHistory(r,anchor,n,{includeOwn:true});}
     catch(err){logger.warn?.('[BOT HIDE HISTORY]',err?.code||err?.name||'Error');return format('ADMIN','확인된 이전 채팅이 '+live.length+'개뿐입니다. 채팅 기록을 불러오지 못했습니다.');}
    }
-   if(!Array.isArray(selected)||selected.length>n||selected.some(x=>!id(x.user)||bots.has(id(x.user))||!id(x.log)||BigInt(x.log)>=BigInt(anchor)||id(x.msg?.room?.id)!==r)||new Set(selected.map(x=>x.log)).size!==selected.length)return format('ADMIN','이전 채팅 기록을 확인하지 못했습니다.');
+   if(!Array.isArray(selected)||selected.length>n||selected.some(x=>!id(x.user)||!id(x.log)||BigInt(x.log)>=BigInt(anchor)||id(x.msg?.room?.id)!==r)||new Set(selected.map(x=>x.log)).size!==selected.length)return format('ADMIN','이전 채팅 기록을 확인하지 못했습니다.');
    const known=new Map(rows(r).map(x=>[x.log,x]));
    selected=selected.map(x=>known.get(x.log)||x);
    if(selected.length<n)return format('ADMIN','확인된 이전 채팅이 '+selected.length+'개뿐입니다. 개수를 줄여 주세요.');
@@ -203,6 +203,12 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    const on=v?v==='on':!enabled.has(r);set(r,on);record(r,e,'-홍금','홍보 금지 '+(on?'ON':'OFF'));return format('ADMIN','홍보 금지 : '+(on?'ON':'OFF'));
   }});
  }
- return {register,observe,resetRoom:r=>recent.delete(r),reset:()=>{generation++;recent.clear();}};
+ function observeOutgoing(room,result){
+  const r=id(room?.id),user=id(botId());if(!permitted(r)||room?.isOpenChat!==true||!user||!result||result.status!=null&&Number(result.status)!==0)return;
+  const log=id(result.body?.logId??result.body?.chatLog?.logId??result.body?.chatlog?.logId??result.logId??result.chatLog?.logId);
+  if(!log)return;
+  remember(r,{room,sender:{id:user},message:{logId:log,type:1}},{userId:user});
+ }
+ return {register,observe,observeOutgoing,resetRoom:r=>recent.delete(r),reset:()=>{generation++;recent.clear();}};
 }
 module.exports={createChatHide,hasLink,classifyLinks};
