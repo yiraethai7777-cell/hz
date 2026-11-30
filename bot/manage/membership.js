@@ -26,12 +26,16 @@ function leaveDetail({uid,name,profile,stats,warningCount,at}){
  const joined=stats?.presence==='out'?null:stats?.lastJoin;
  return ['━━━━━━━━━━━━━━━━━━','01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘','닉네임　: '+name+'\n아이디　: '+uid+'\n프로필　: '+type,'02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬','최근 입장　: '+dateText(stats?.lastJoin)+'\n퇴장 시각　: '+dateText(at)+'\n체류 시간　: '+stayText(joined,at)+'\n재입장 횟수　: '+countText(stats?.rejoins)+'\n누적 채팅량　: '+countText(stats?.chats),'03　𝗠𝗔𝗡𝗔𝗚𝗘𝗠𝗘𝗡𝗧','누적 경고　: '+countText(warningCount)+'\n누적 강퇴　: '+countText(stats?.kicks),'─────────────────','이 메시지에 답장으로 k 입력 시\n해당 사용자의 재입장을 제한합니다.\n\n※ 관리자 전용 기능입니다.','━━━━━━━━━━━━━━━━━━'].join('\n\n');
 }
+const DEFAULT_JOIN='{닉네임}님이 입장하셨습니다.';
+function validTemplate(v){return typeof v==='string'&&v.length>0&&[...v].length<=200&&!/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(v)&&v.split('{닉네임}').length===2&&!/[{}]/u.test(v.replace('{닉네임}',''));}
+function renderJoin(template,name){const parts=template.split('{닉네임}');const left=parts[0].endsWith('@')?parts[0].slice(0,-1):parts[0];return {summary:left+'@'+name+parts[1],offset:left.length+1};}
 function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>null,send,now=Date.now,logger=console,lookupProfile=async()=>'',profileTimeoutMs=600,onLeaveNotice=()=>{},onProfileObserved=()=>{},getActivity=()=>null,getLeaveActivity=()=>null,getLeaveProfile=()=>null,getLeaveWarningCount=()=>null,audit=null,onPersist=()=>{}}={}){
  if(typeof send!=='function')throw TypeError('send required');
  const file=dir?path.join(dir,'membership-settings.json'):null,settings=new Map(),seen=new Map();
- if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data)){if(id(r)&&typeof s?.join==='boolean'&&typeof s?.leave==='boolean'&&(s.join||s.leave))settings.set(r,{join:s.join,leave:s.leave});}}catch(e){if(e.code!=='ENOENT')throw e;}}
+ if(file){fs.mkdirSync(dir,{recursive:true,mode:0o700});try{const data=JSON.parse(fs.readFileSync(file,'utf8'));for(const [r,s] of Object.entries(data)){if(id(r)&&typeof s?.join==='boolean'&&typeof s?.leave==='boolean'&&(s.join||s.leave||validTemplate(s.joinTemplate)))settings.set(r,{join:s.join,leave:s.leave,...(validTemplate(s.joinTemplate)?{joinTemplate:s.joinTemplate}:{})});}}catch(e){if(e.code!=='ENOENT')throw e;}}
  const get=r=>settings.get(r)||{join:false,leave:false};
- function set(r,k,enabled){const next=new Map(settings),s=k==='all'?{join:enabled,leave:enabled}:{...get(r),[k]:enabled};if(s.join||s.leave)next.set(r,s);else next.delete(r);if(file){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(Object.fromEntries(next)),{mode:0o600});fs.renameSync(tmp,file);onPersist('membership-settings.json');}settings.clear();for(const [key,value] of next)settings.set(key,value);}
+ function save(r,s){const next=new Map(settings);if(s.join||s.leave||s.joinTemplate)next.set(r,s);else next.delete(r);if(file){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(Object.fromEntries(next)),{mode:0o600});fs.renameSync(tmp,file);onPersist('membership-settings.json');}settings.clear();for(const [key,value] of next)settings.set(key,value);}
+ function set(r,k,enabled){save(r,k==='all'?{...get(r),join:enabled,leave:enabled}:{...get(r),[k]:enabled});}
  function authorized(e){return canConfigure(e,botId);}
  const onoff=v=>v?'ON':'OFF';
  function register(core){
@@ -43,6 +47,16 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
     set(e.roomId,kind,value==='on');audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-'+name+' '+value,result:label+' 알림 '+onoff(get(e.roomId)[kind])});return format('ADMIN',label+' 알림 : '+onoff(get(e.roomId)[kind]));
    }});
   }
+  core.register({name:'입장변경',section:'OWNER',description:'입장 문구 변경 ( {닉네임} 포함 / 초기화 )',execute:e=>{
+   if(!authorized(e))return format('ADMIN','방장, 부방장 및 봇 계정만 설정할 수 있습니다.');
+   const r=id(e.roomId);if(!r||(allowedRooms&&!allowedRooms.has(r)))return format('ADMIN','설정할 수 없는 채팅방입니다.');
+   const value=e.text?.replace(/^-\s*입장변경(?:\s+|$)/u,'').trim()??e.args.join(' ');
+   if(!value)return format('ADMIN','사용법 : -입장변경 {닉네임}님 환영합니다!\n초기화 : -입장변경 초기화\n현재 문구 : '+(get(r).joinTemplate||DEFAULT_JOIN));
+   const reset=value==='초기화';if(!reset&&!validTemplate(value))return format('ADMIN','{닉네임}을 정확히 한 번 포함한 200자 이내의 한 줄 문구를 입력해 주세요.');
+   const next={...get(r)};if(reset)delete next.joinTemplate;else next.joinTemplate=value;save(r,next);
+   audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-입장변경',result:reset?'기본 문구 복원':'입장 문구 변경'});
+   return format('ADMIN',(reset?'입장 문구를 초기화했습니다.':'입장 문구를 변경했습니다.')+'\n\n'+(next.joinTemplate||DEFAULT_JOIN));
+  }});
   core.register({name:'입퇴장설정',section:'MANAGEMENT',description:'현재 방 입퇴장 알림 상태',execute:e=>{const s=get(e.roomId);return format('ADMIN','입장 알림 : '+onoff(s.join)+'\n퇴장 알림 : '+onoff(s.leave));}});
  }
  async function handle(kind,event){
@@ -75,8 +89,9 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const profile=pending&&typeof pending.then==='function'?await pending:pending,profileLink=profile.url;
    const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
-   const summary='@'+name+'님이 '+label+'하셨습니다.';
-   const options={mentions:[{userId:uid,at:[1],len:name.length}]};
+   const rendered=kind==='join'?renderJoin(get(roomId).joinTemplate||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label+'하셨습니다.',offset:1};
+   const summary=rendered.summary;
+   const options={mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
    let rejoins=null;
    if(kind==='join')try{const n=getActivity(roomId,uid)?.rejoins;if(Number.isSafeInteger(n)&&n>=0)rejoins=n;}catch{}
