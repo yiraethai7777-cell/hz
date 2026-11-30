@@ -566,8 +566,13 @@ async function voxConnect({host,port,codec,timeoutMs=DEFAULT_TIMEOUT_MS,
     try{
       await send(method,data,nonce);
       const packet=await w.promise;
-      if(packet.status!==0||(requireResCode&&packet.body.resCode==null)||integer(packet.body.resCode??0)!==0)
-        throw Error('VOX 요청이 승인되지 않았습니다.');
+      if(packet.status!==0||(requireResCode&&packet.body.resCode==null)||integer(packet.body.resCode??0)!==0){
+        const error=Error('VOX 요청이 승인되지 않았습니다.');
+        error.voxReason=packet.body.resCode==null&&packet.status===0?'missing-response-code':'server-rejected';
+        if(packet.body.resCode!=null)error.voxCode=integer(packet.body.resCode);
+        else if(packet.status!==0)error.voxCode=packet.status;
+        throw error;
+      }
       return packet.body;
     }catch(e){w.cancel();throw e;}
   }
@@ -745,12 +750,13 @@ async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,app
   if(typeof oauthToken!=='string'||!oauthToken.trim()||typeof deviceUuid!=='string'||!deviceUuid.trim()||![1,2,3].includes(userType))
     throw Error('VOX 인증 정보가 유효하지 않습니다.');
   const server=await getCallServer({cfg,chatId:id,entryHost,entryPort,codec,connect,appVer,transport});
-  if(server.host!==invitation.hostV4)throw Error('VOX 초대 서버가 검색 결과와 일치하지 않습니다.');
-  let conn;
+  if(server.host!==invitation.hostV4){const error=Error('VOX 초대 서버가 검색 결과와 일치하지 않습니다.');error.voxReason='endpoint-mismatch';throw error;}
+  let conn,stage='tls-connect';
   try{
     conn=await connect({host:server.host,port:server.port,codec,...transport,
       roleInviteContext:{callId:call,allowSelfSentinel:true},
       eventAckContext:{cfg,callId:call}});
+    stage='login';
     const response=await conn.requestExact(11002,{userId:uid,devType:new I32(4),sKey:'',
       oauthToken,duuid:deviceUuid,appVer,lang:'ko',country:'KR',voxVer:new I32(5),
       callId:new I64(call),...(cfg.carrierId===undefined?{}:{carrierId:cfg.carrierId,simOperator:cfg.carrierId}),
@@ -760,7 +766,7 @@ async function joinVoiceRoomControl({cfg,chatId,callId,oauthToken,deviceUuid,app
     if(response.callId!=null&&checkedId(response.callId)!==call)throw Error('VOX 통화 ID 불일치');
     const csId=response.csId==null||String(response.csId)==='0'?'0':checkedId(response.csId);
     return {conn,callId:call,csId,requestAccepted:true,verified:false,controlOnly:true};
-  }catch(e){try{conn?.close();}catch{}throw e;}
+  }catch(e){try{conn?.close();}catch{}if(!e.voxReason)e.voxReason=stage==='tls-connect'?'tls-unavailable':/시간 초과/.test(e.message)?'login-timeout':'login-failed';throw e;}
 }
 
 // Based on the public veropy VOX 3.0 create/event reference.
