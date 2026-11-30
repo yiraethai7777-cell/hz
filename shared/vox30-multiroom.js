@@ -85,6 +85,21 @@ function createMultiRoomAdapter({createAdapter,maxRooms=1,joinTrialEnabled=false
         }
       }finally{negotiating=false;}
     },
+    async leave(request={}){
+      ensureOpen();
+      const id=checkedId(request.roomId),item=sessions.get(id);
+      if(!item||item.phase!=='live')return {noLocalSession:true};
+      if(typeof item.adapter.leave!=='function')return {unavailable:true};
+      item.phase='releasing';
+      try{
+        const result=await item.adapter.leave({...request,roomId:id});
+        if(result?.requestAccepted===true&&result?.localReleased===true){
+          if(sessions.get(id)===item)sessions.delete(id);
+          await item.adapter.dispose?.();
+        }
+        return result;
+      }finally{if(sessions.get(id)===item)item.phase='live';}
+    },
     async disconnect(request={}){
       ensureOpen();
       const id=checkedId(request.roomId),item=sessions.get(id);
