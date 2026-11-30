@@ -252,16 +252,35 @@ async function inspectServerVoiceMeta(client,roomId){
     const live=content.liveon===true || String(content.liveon)==='1';
     if(!live)return {ready:false,reason:content.liveon===false||String(content.liveon)==='0'?'not-live':'unsupported-voice-meta'};
     const callId=trustedHistoryId(content.callId);
-    const hostV4=typeof content.csIP==='string'&&isIP(content.csIP)===4?
+    let hostV4=typeof content.csIP==='string'&&isIP(content.csIP)===4?
       content.csIP:'';
     const hostV6=typeof content.csIP6==='string'&&isIP(content.csIP6)===6?
       content.csIP6:'';
-    const port=portNumber(typeof content.csPort==='object'&&content.csPort!==null?String(content.csPort):content.csPort);
+    const originalPort=portNumber(typeof content.csPort==='object'&&content.csPort!==null?String(content.csPort):content.csPort);
+    let port=originalPort;
+    // Prefer explicit TLS coordinates if the current authenticated metadata
+    // provides the same SSL address/port fields as the source's discovery parser.
+    // Do not guess ports or connect to arbitrary alternate endpoints.
+    const ssl=content.csSslAddr;
+    const sslPort=portNumber(String(content.csSslPort??ssl?.port??''));
+    let sslHost='';
+    if(ssl&&typeof ssl==='object'){
+      const ip=String(ssl.ip??'');
+      if(/^-?\d{1,10}$/.test(ip)){
+        const n=Number(ip);
+        if(Number.isSafeInteger(n)&&n>=-2147483648&&n<=4294967295&&n!==0){
+          const u=n>>>0;
+          sslHost=[u>>>24,(u>>>16)&255,(u>>>8)&255,u&255].join('.');
+        }
+      }else if(isIP(ip)===4)sslHost=ip;
+    }
+    const explicitTlsEndpoint=!!(sslHost&&sslPort);
+    if(explicitTlsEndpoint){hostV4=sslHost;port=sslPort;}
     const completeEndpoint=!!(hostV4&&port);
     const ready=!!callId;
     console.info('[VOICE JOIN] CHATINFO voiceroom metadata '+
       JSON.stringify({voiceroomMetaSeen:true,live:true,
-        callIdPresent:!!callId,callIdFieldPresent:content.callId!=null,callIdValueType:typeof content.callId,endpointReady:completeEndpoint}));
+        callIdPresent:!!callId,callIdFieldPresent:content.callId!=null,callIdValueType:typeof content.callId,endpointReady:completeEndpoint,sslAddressFieldPresent:content.csSslAddr!=null,sslPortFieldPresent:content.csSslPort!=null,explicitTlsEndpoint,tlsPortDiffers:explicitTlsEndpoint&&port!==originalPort}));
     if(!ready)return {ready:false,reason:'incomplete-voice-meta',live:true};
     // When chat metadata has a server-authenticated callId but no socket
     // coordinates, VOX 30000 provides the actual destination in join().
