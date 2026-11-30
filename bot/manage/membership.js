@@ -91,9 +91,13 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
    const name=clean(member?.name||profile.name||stats?.name,'알 수 없는 사용자');
    const needsOpen=kind==='join'&&[1,2,4].includes(profile.type)&&!profileLink;
    const custom=kind==='join'?get(roomId).joinTemplate:null;
-   const rendered=kind==='join'?renderJoin(custom||DEFAULT_JOIN,name):{summary:'@'+name+'님이 '+label,offset:1};
+   const actorId=kicked?id(event.actor?.id):null;
+   const actorName=actorId&&actorId!==uid?clean(event.actor?.name,''): '';
+   const actorPrefix=actorName?'@'+actorName+'님이 ':'';
+   const rendered=kind==='join'?renderJoin(custom||DEFAULT_JOIN,name):actorName?{summary:actorPrefix+'@'+name+'님을 강퇴하였습니다.',offset:actorPrefix.length+1}:{summary:'@'+name+'님이 '+label,offset:1};
    const summary=rendered.summary;
-   const options=rendered.offset===null?undefined:{mentions:[{userId:uid,at:[rendered.offset],len:name.length}]};
+   const options=rendered.offset===null?undefined:{mentions:[...(actorName?[{userId:actorId,at:[1],len:actorName.length}]:[]),{userId:uid,at:[rendered.offset],len:name.length}]};
+   const plainDeparture=actorName?actorName+'님이 '+name+'님을 강퇴하였습니다.':name+'님이 '+label;
    if(!isEnabled(roomId)||!get(roomId)[kind])return;
    if(custom){
     try{await send(roomId,summary,options);sent++;if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
@@ -109,7 +113,7 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
     ...(needsOpen?['오픈프로필로 변경해 주세요.']:[]),
     '━━━━━━━━━━━━━━━━',
    ].join('\n\n');
-   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(name+'님이 '+label,detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});else if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
+   try{let result;try{result=await send(roomId,fold(summary,detail),options);}catch(err){if(kind!=='leave')throw err;result=await send(roomId,fold(plainDeparture,detail));}sent++;if(kind==='leave')onLeaveNotice({roomId,userId:uid,name,result});else if(profileLink)onProfileObserved(roomId,uid,name,profileLink);}catch(e){if(key)seen.delete(key);logger.error('[BOT] membership notice failed',kind,e?.name||'Error');}
   }
   // Bound fan-out; a slow lookup for one member must not delay another.
   if(kind==='join'){let cursor=0;const worker=async()=>{while(cursor<jobs.length)await notify(jobs[cursor++]);};await Promise.all(Array.from({length:Math.min(4,jobs.length)},worker));}
