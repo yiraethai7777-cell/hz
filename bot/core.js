@@ -23,7 +23,6 @@ function createCore({send,logger=console,allowedRooms=null,canHandle=()=>true,ca
   const detail=groups.map(([section,label])=>{
    const lines=all.filter(v=>section==='DEVELOPMENT'?v.developing:!v.developing&&(section==='SYSTEM'?!['BOT','GAME','VALORANT','MANAGEMENT','OWNER'].includes(v.section):v.section===section)).map(v=>PREFIX+v.name+' : '+v.description);
    if(section==='MANAGEMENT'){
-    if(commands.has('벤'))lines.push('u : 벤 알림에 답장하여 벤 해제');
     if(commands.has('내풀'))lines.push('k : 퇴장 알림에 답장하여 강퇴');
     if(commands.has('삭제감지')||commands.has('수정감지'))lines.push('l : 삭제·수정 알림에 답장하여 내용 조회');
    }
