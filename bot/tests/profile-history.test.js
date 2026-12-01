@@ -10,12 +10,12 @@ test('profile history records only verified room-scoped links; dedup, permission
   assert.equal(h.observe('1000','3000','회원',['https://example.com/o/Fake','확인 불가']),false);
   assert.equal(h.observe('1000','3000','회원',['https://open.kakao.com/o/A','https://open.kakao.com/o/B']),true);
   assert.equal(h.observe('1000','3000','회원','https://open.kakao.com/o/A/'),false);assert.equal(dirty.length,1);
-  await cmd('-프로필로그 3000',2);assert.match(out.at(-1),/봇 계정/);assert.doesNotMatch(out.at(-1),/open.kakao.com/);
-  await cmd('-프로필로그 @회원',4,'1000',{mentions:[{userId:'3000',name:'회원'}]});assert.match(out.at(-1),/저장된 링크 : 2개/);
-  await cmd('-프로필로그 3000',1,'2000');assert.match(out.at(-1),/기록이 없습니다/);
-  await cmd('-프로필로그',1,'1000',{message:{type:26,attachment:{src_userId:'3000',src_logId:'7000'}}});assert.match(out.at(-1),/저장된 링크 : 2개/);
+  await cmd('!프로필로그 3000',2);assert.match(out.at(-1),/봇 계정/);assert.doesNotMatch(out.at(-1),/open.kakao.com/);
+  await cmd('!프로필로그 @회원',4,'1000',{mentions:[{userId:'3000',name:'회원'}]});assert.match(out.at(-1),/저장된 링크 : 2개/);
+  await cmd('!프로필로그 3000',1,'2000');assert.match(out.at(-1),/기록이 없습니다/);
+  await cmd('!프로필로그',1,'1000',{message:{type:26,attachment:{src_userId:'3000',src_logId:'7000'}}});assert.match(out.at(-1),/저장된 링크 : 2개/);
   for(let i=0;i<12;i++){at++;h.observe('1000','3000','회원','https://open.kakao.com/o/P'+i);}
-  h=createProfileHistory(opts);core=createCore({send});h.register(core);await cmd('-프로필로그 3000 2');assert.match(out.at(-1),/페이지 : 2 \/ 2/);assert.match(out.at(-1),/https:\/\/open.kakao.com\/o\/A/);
+  h=createProfileHistory(opts);core=createCore({send});h.register(core);await cmd('!프로필로그 3000 2');assert.match(out.at(-1),/페이지 : 2 \/ 2/);assert.match(out.at(-1),/https:\/\/open.kakao.com\/o\/A/);
   enabled=false;assert.equal(h.observe('1000','3000','회원','https://open.kakao.com/o/New'),false);
   assert.equal(tableFor('profile-history/1000-3000.json'),'bot_profile_history');assert.equal(tableFor('profile-history/../auth.json'),null);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -27,8 +27,8 @@ test('existing join, verified profile changes and authorized open link query fee
  h.register(core);w.register(core);m.register(core);createOpenProfileLink({botId,lookup:async()=>({name:'회원',url:'https://open.kakao.com/o/Manual'}),onProfileObserved:h.observe}).register(core);
  const cmd=text=>core.handle({roomId:'1000',userId:'9000',text,msg:{room:{isOpenChat:true},sender:{name:'봇'}}});
  try{
-  await cmd('-입장알림 on');await cmd('-프로필감지 on');await m.handle('join',{room:{id:'1000',isOpenChat:true},members:[{id:'3000',name:'회원'}],message:{logId:'8000'}});
-  await w.tick();at+=3000;rows=[{...rows[0],pli:'4001'}];await w.tick();await cmd('-옾링 3000');await cmd('-프로필로그 3000');assert.match(out.at(-1),/저장된 링크 : 3개/);assert.match(out.at(-1),/P4000/);assert.match(out.at(-1),/P4001/);assert.match(out.at(-1),/Manual/);
+  await cmd('!입장알림 on');await cmd('!프로필감지 on');await m.handle('join',{room:{id:'1000',isOpenChat:true},members:[{id:'3000',name:'회원'}],message:{logId:'8000'}});
+  await w.tick();at+=3000;rows=[{...rows[0],pli:'4001'}];await w.tick();await cmd('!옾링 3000');await cmd('!프로필로그 3000');assert.match(out.at(-1),/저장된 링크 : 3개/);assert.match(out.at(-1),/P4000/);assert.match(out.at(-1),/P4001/);assert.match(out.at(-1),/Manual/);
  }finally{w.stop();}
 });
 
@@ -40,9 +40,9 @@ test('departed profile lookup uses only same-room saved history and resolves dep
  const core=createCore({send});history.register(core);
  createOpenProfileLink({botId,now:()=>at,noticeTarget,getSavedProfile:history.latest,isDeparted:(r,u)=>r==='1000'&&u==='3000',lookup:async()=>{calls++;return null;}}).register(core);
  const run=(text,r='1000',extra={},type=1)=>core.handle({roomId:r,userId:'5000',text,msg:{room:{id:r,isOpenChat:true},sender:{type},...extra}});
- await run('-옾링 3000');assert.match(out.at(-1),/최근 저장된 오픈프로필 링크/);assert.match(out.at(-1),/현재 링크는 확인되지 않았습니다/);assert.equal(calls,0);
- at+=4000;await run('-옾링','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/o\/Saved/);assert.equal(calls,0);
- await run('-프로필로그','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/저장된 링크 : 1개/);
- at+=4000;await run('-옾링 3000','2000');assert.doesNotMatch(out.at(-1),/o\/Saved/);
- at+=4000;await run('-옾링 3000','1000',{},2);assert.doesNotMatch(out.at(-1),/o\/Saved/);
+ await run('!옾링 3000');assert.match(out.at(-1),/최근 저장된 오픈프로필 링크/);assert.match(out.at(-1),/현재 링크는 확인되지 않았습니다/);assert.equal(calls,0);
+ at+=4000;await run('!옾링','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/o\/Saved/);assert.equal(calls,0);
+ await run('!프로필로그','1000',{message:{type:26,attachment:{src_userId:'9000',src_logId:'7000'}}});assert.match(out.at(-1),/저장된 링크 : 1개/);
+ at+=4000;await run('!옾링 3000','2000');assert.doesNotMatch(out.at(-1),/o\/Saved/);
+ at+=4000;await run('!옾링 3000','1000',{},2);assert.doesNotMatch(out.at(-1),/o\/Saved/);
 });

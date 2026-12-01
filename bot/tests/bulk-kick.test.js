@@ -24,14 +24,14 @@ test('BOT delegates to Manager implementation with fixed code and protected staf
  assert.match(await x.execute('1001',1),/성공 : 13명/);
  assert.deepEqual(x.calls.map(c=>c[1]).sort(),Array.from({length:13},(_,i)=>String(1100+i)));
  assert.equal(x.records.length,1);
- assert.equal(x.records[0].command,'-일괄강퇴');
+ assert.equal(x.records[0].command,'!일괄강퇴');
 });
 
 test('hidden bot command is excluded from the help text and public count',async()=>{
  const {createCore}=require('../core'),sent=[];
  const core=createCore({send:async(r,v)=>sent.push(v)});
  core.register({name:'일괄강퇴',section:'BOT',hidden:true,description:'비공개',execute:()=> '실행됨'});
- await core.handle({roomId:'2000',userId:'1001',text:'-도움말'});
+ await core.handle({roomId:'2000',userId:'1001',text:'!도움말'});
  assert.doesNotMatch(sent[0],/일괄강퇴|비공개/);
  assert.match(sent[0],/등록 명령어 : 5개/);
 });

@@ -37,7 +37,7 @@ function createProfilePhoto({botId=()=>'',lookup,fetchMessage,noticeTarget=()=>n
   if(!canConfigure(e,botId))return format('ADMIN','봇 계정, 방장, 부방장만 사용할 수 있습니다.');
   const tags=mentions(e.msg),ref=reference(e.msg);
   const target=!e.args.length&&!tags.length&&!ref?{id:e.userId,name:e.msg?.sender?.name}:await resolveTarget({msg:e.msg,args:e.args,roomId:e.roomId,noticeTarget:l=>noticeTarget(e.roomId,l),fetchMessage});
-  if(!target?.id)return format('SYSTEM','사용법 : -프사 / -프사 @대상 / -프사 아이디 / 답장');
+  if(!target?.id)return format('SYSTEM','사용법 : !프사 / !프사 @대상 / !프사 아이디 / 답장');
   const key=e.roomId+':'+e.userId,at=now();
   if(last.has(key)&&at-last.get(key)<5000)return '프사 명령어는 5초 후 다시 사용해 주세요.';
   if(active>=2)return '사진 전송 중입니다. 잠시 후 다시 시도해 주세요.';

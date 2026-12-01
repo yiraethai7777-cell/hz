@@ -92,7 +92,7 @@ function createProfileWatch({dir,botId=()=>'',allowedRooms=null,isEnabled=()=>tr
    const value=e.args[0]?.toLowerCase(),state=get(e.roomId)[kind]?'ON':'OFF';
    if(e.args.length!==1||!['on','off'].includes(value))return format('ADMIN','사용법 : -'+name+' on/off\n현재 상태 : '+state);
    if(get(e.roomId)[kind]!== (value==='on'))set(e.roomId,kind,value==='on');
-   audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-'+name+' '+value,result:label+' '+value.toUpperCase()});
+   audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!'+name+' '+value,result:label+' '+value.toUpperCase()});
    return format('ADMIN',label+' : '+value.toUpperCase());
   }});
   core.register({name:'감지설정',section:'MANAGEMENT',description:'닉네임·프로필 감지 설정 확인',execute:e=>format('ADMIN','닉네임 변경 감지 : '+(get(e.roomId).nick?'ON':'OFF')+'\n프로필 변경 감지 : '+(get(e.roomId).profile?'ON':'OFF'))});

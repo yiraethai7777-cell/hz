@@ -28,7 +28,7 @@ function createProfileHistory({dir,botId=()=>'',isEnabled=()=>true,allowedRooms=
  }
  async function execute(e){
   if(!canConfigure(e,botId)||!isEnabled(e.roomId)||(allowedRooms&&!allowedRooms.has(e.roomId)))return format('ADMIN','봇 계정, 방장, 부방장만 사용할 수 있습니다.');
-  const usage='사용법 : -프로필로그 @대상 / -프로필로그 아이디 / 답장으로 -프로필로그\n다음 페이지 : -프로필로그 아이디 페이지';
+  const usage='사용법 : !프로필로그 @대상 / !프로필로그 아이디 / 답장으로 !프로필로그\n다음 페이지 : !프로필로그 아이디 페이지';
   let args=e.args,page=1;
   if(args.length===2&&/^[1-9]\d{3,}$/.test(args[0])&&/^[1-9]\d?$/.test(args[1])){page=Number(args[1]);args=[args[0]];}
   const self=!args.length&&!mentions(e.msg).length&&!reference(e.msg);
@@ -39,7 +39,7 @@ function createProfileHistory({dir,botId=()=>'',isEnabled=()=>true,allowedRooms=
   if(!total)return format('PROFILE',name+'님의 저장된 오픈프로필 기록이 없습니다.\n기능 추가 이후 확인된 링크만 조회됩니다.');
   const pages=Math.ceil(total/PAGE);if(page>pages)return '페이지는 1~'+pages+'까지 조회할 수 있습니다.';
   const rows=data.links.slice().reverse().slice((page-1)*PAGE,page*PAGE);
-  const detail='[ 오픈프로필 기록 ]\n\n'+rows.map((v,i)=>String((page-1)*PAGE+i+1)+'. '+date.format(v.at)+' KST\n'+v.url).join('\n\n')+'\n\n페이지 : '+page+' / '+pages+(page<pages?'\n다음 : -프로필로그 '+t.id+' '+(page+1):'')+'\n※ 같은 방에서 확인된 링크 · 최초 기록 시각';
+  const detail='[ 오픈프로필 기록 ]\n\n'+rows.map((v,i)=>String((page-1)*PAGE+i+1)+'. '+date.format(v.at)+' KST\n'+v.url).join('\n\n')+'\n\n페이지 : '+page+' / '+pages+(page<pages?'\n다음 : !프로필로그 '+t.id+' '+(page+1):'')+'\n※ 같은 방에서 확인된 링크 · 최초 기록 시각';
   return fold(format('PROFILE',name+'님의 프로필 로그\n저장된 링크 : '+total+'개'),detail);
  }
  function latest(r,u){

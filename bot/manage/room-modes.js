@@ -27,7 +27,7 @@ function createRoomModes({dir,botId=()=>'',onPersist=()=>{},onManage=()=>{},onGa
    if(on)save(r,kind,true);
    else if(!states.has(r))save(r,kind,false);
   }else{save(r,kind,on);onGame(r,on);}
-  audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-'+name+' '+v,result:name+' '+v.toUpperCase()});
+  audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!'+name+' '+v,result:name+' '+v.toUpperCase()});
   return format('SYSTEM',name+' 시스템 : '+v.toUpperCase()+(kind==='manage'?'\n입장·퇴장 알림, 닉네임·프로필 감지,\n삭제·수정 감지 '+(on?'전체 활성화':'전체 비활성화'):''));
  }});}
  return {register,manage,game,allow,get,count:(kind,rooms)=>[...rooms].filter(r=>get(r)[kind]).length};

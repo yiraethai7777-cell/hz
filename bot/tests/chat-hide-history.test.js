@@ -24,7 +24,7 @@ test('manual hide uses old server history after restart with no local cache',asy
  const core=createCore({send:async(r,t)=>sent.push(t)});
  const mod=createChatHide({canManage:()=>true,loadHistory:(r,a,n)=>previousChats(client,r,a,n),hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0};}});
  mod.register(core);
- await core.handle({roomId:'1',userId:'10',text:'-가리기 3',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10',type:1},message:{logId:log(4).logId,type:1}}});
+ await core.handle({roomId:'1',userId:'10',text:'!가리기 3',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10',type:1},message:{logId:log(4).logId,type:1}}});
  assert.match(sent[0],/가리기 : 3개/);
  assert.deepEqual(hidden,[log(3).logId,log(2).logId,log(1).logId]);
 });
@@ -36,7 +36,7 @@ test('manual hide includes own bot and configured bot messages in five previous 
  const sent=[],hidden=[],core=createCore({send:async(r,t)=>sent.push(t)});
  const mod=createChatHide({canManage:()=>true,botId:()=>client.userId,otherBotIds:['20'],loadHistory:(r,a,n,options)=>previousChats(client,r,a,n,options),hide:async(r,m)=>{hidden.push(m.message.logId);return {status:0};}});
  mod.register(core);
- await core.handle({roomId:'1',userId:'10',text:'-가리기 5',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10',type:1},message:{logId:log(10).logId,type:1}}});
+ await core.handle({roomId:'1',userId:'10',text:'!가리기 5',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10',type:1},message:{logId:log(10).logId,type:1}}});
  assert.match(sent[0],/가리기 : 5개/);
  assert.deepEqual(hidden,[9,8,7,6,5].map(n=>log(n).logId));
 });
@@ -51,12 +51,12 @@ test('live chats including bots take priority over failing history',async()=>{
   const e=event(n,user,'message');await mod.observe(e.msg,e);
  }
  now+=700000;
- const e=event(5,'10','-가리기 1');await mod.observe(e.msg,e);await core.handle(e);
+ const e=event(5,'10','!가리기 1');await mod.observe(e.msg,e);await core.handle(e);
  assert.equal(attempts,0);
  assert.deepEqual(hidden,[log(4).logId]);
  assert.match(sent[0],/가리기 : 1개/);
  mod.reset();
- await core.handle(event(6,'10','-가리기 1'));
+ await core.handle(event(6,'10','!가리기 1'));
  assert.equal(attempts,1);
  assert.match(sent.at(-1),/채팅 기록을 불러오지 못했습니다/);
 });
@@ -73,7 +73,7 @@ test('manual hide restores bounded identifier-only index after restart and fetch
   const data=JSON.parse(fs.readFileSync(path.join(dir,'hide-index','1.json'),'utf8'));
   assert.deepEqual(data.map(x=>x.log),[log(1).logId,log(2).logId,log(3).logId]);
   assert(!JSON.stringify(data).includes('private text'));assert(persist.includes('hide-index/1.json'));
-  const b=make();await b.core.handle(event(4,'10','-가리기 1'));
+  const b=make();await b.core.handle(event(4,'10','!가리기 1'));
   assert.deepEqual(hidden,[log(3).logId]);assert.match(sent.at(-1),/가리기 : 1개/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -84,6 +84,6 @@ test('manual hide indexes acknowledged bot text even without a message echo',asy
  mod.register(core);
  mod.observeOutgoing({id:'1',isOpenChat:true},{status:0,body:{logId:log(1).logId}});
  mod.observeOutgoing({id:'1',isOpenChat:true},{status:-1,body:{logId:log(2).logId}});
- await core.handle({roomId:'1',userId:'10',text:'-가리기 1',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10'},message:{logId:log(3).logId,type:1}}});
+ await core.handle({roomId:'1',userId:'10',text:'!가리기 1',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10'},message:{logId:log(3).logId,type:1}}});
  assert.deepEqual(hidden,[log(1).logId]);
 });

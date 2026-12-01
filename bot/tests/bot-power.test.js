@@ -8,17 +8,17 @@ test('power defaults off, only bot can enable, room isolation and explicit ON pe
   let p=createBotPower(opts),core=createCore({send,canHandle:p.canHandle});p.register(core);
   const cmd=(text,userId='9000',roomId='1000',isOpenChat=true)=>core.handle({text,userId,roomId,msg:{room:{id:roomId,isOpenChat},sender:{name:'회원'}}});
   assert.equal(p.enabled('1000'),false);
-  assert.equal(await cmd('-핑','3000'),false);
-  assert.equal(await cmd('-핑'),false);
-  assert.equal(await cmd('-봇켜기','3000'),false);
+  assert.equal(await cmd('!핑','3000'),false);
+  assert.equal(await cmd('!핑'),false);
+  assert.equal(await cmd('!봇켜기','3000'),false);
   assert.equal(out.length,0);
-  await cmd('-봇켜기','9000','1000',false);assert.equal(p.enabled('1000'),false);
-  await cmd('-봇켜기');assert.equal(p.enabled('1000'),true);assert.match(out.at(-1),/켰습니다/);
-  await cmd('-봇끄기','3000');assert.match(out.at(-1),/봇 계정만/);assert.equal(p.enabled('1000'),true);
-  await cmd('-핑','3000');assert.match(out.at(-1),/ONLINE/);
-  assert.equal(await cmd('-핑','3000','2000'),false);
+  await cmd('!봇켜기','9000','1000',false);assert.equal(p.enabled('1000'),false);
+  await cmd('!봇켜기');assert.equal(p.enabled('1000'),true);assert.match(out.at(-1),/켰습니다/);
+  await cmd('!봇끄기','3000');assert.match(out.at(-1),/봇 계정만/);assert.equal(p.enabled('1000'),true);
+  await cmd('!핑','3000');assert.match(out.at(-1),/ONLINE/);
+  assert.equal(await cmd('!핑','3000','2000'),false);
   p=createBotPower(opts);core=createCore({send,canHandle:p.canHandle});p.register(core);assert.equal(p.enabled('1000'),true);assert.equal(p.enabled('2000'),false);
-  await cmd('-봇끄기');assert.equal(p.enabled('1000'),false);assert.match(out.at(-1),/껐습니다/);
+  await cmd('!봇끄기');assert.equal(p.enabled('1000'),false);assert.match(out.at(-1),/껐습니다/);
   assert.deepEqual(changes,[['1000',true],['1000',false]]);assert.deepEqual(dirty,['bot-power.json','bot-power.json']);
   assert.equal(createBotPower(opts).enabled('1000'),false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -34,7 +34,7 @@ test('self leave and kick disable only the exact room and persist across rejoin 
  try{
   const opts={dir,botId:()=> '90071992547409930',onChange:(...a)=>changes.push(a)};
   let p=createBotPower(opts),core=createCore({send:async()=>{},canHandle:p.canHandle});p.register(core);
-  for(const r of ['1000','2000','3000'])await core.handle({text:'-봇켜기',userId:'90071992547409930',roomId:r,msg:{room:{id:r,isOpenChat:true}}});
+  for(const r of ['1000','2000','3000'])await core.handle({text:'!봇켜기',userId:'90071992547409930',roomId:r,msg:{room:{id:r,isOpenChat:true}}});
   assert.equal(p.memberDeparted({room:{id:'1000'},member:{ids:['8000']},actor:{id:'90071992547409930'}}),false);
   assert.equal(p.enabled('1000'),true);
   assert.equal(p.memberDeparted({room:{id:'1000'},member:{ids:['90071992547409930']}}),true);

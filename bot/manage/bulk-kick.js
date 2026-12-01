@@ -17,7 +17,7 @@ function registerBulkKick(core,{client,listAdmins,audit,kick,loadRoster=roster.r
     if(sql.startsWith('SELECT user_id FROM gl_manage_admins'))return {rows:[...protectedIds].map(user_id=>({user_id}))};
     if(sql.startsWith('INSERT INTO gl_manage_actions')){
      const out=JSON.parse(args[3]);
-     audit?.record({roomId:room,actorId:actor,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-일괄강퇴',result:'성공 '+out.success+' / 실패 '+out.failed+' / 미확인 '+out.unverified});
+     audit?.record({roomId:room,actorId:actor,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!일괄강퇴',result:'성공 '+out.success+' / 실패 '+out.failed+' / 미확인 '+out.unverified});
      return {rows:[]};
     }
     throw Error('Unsupported Manager audit operation');

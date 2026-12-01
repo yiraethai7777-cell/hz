@@ -28,10 +28,10 @@ function setup(adapter, watchOpen = () => null, watchEnd = () => null, getVoiceT
 test('voice commands obey the existing prefix, room, power and management gates', async () => {
   const { replies, run } = setup({ create: () => assert.fail('unexpected start') });
   assert.equal(await run('#보룸시작'), false);
-  assert.equal(await run('-보룸시작', { roomId: '9' }), false);
-  assert.equal(await run('-보룸시작', { botOff: true }), false);
-  assert.equal(await run('-보룸시작', { manageOff: true }), false);
-  assert.equal(await run('-보룸시작', { userId: '3' }), true);
+  assert.equal(await run('!보룸시작', { roomId: '9' }), false);
+  assert.equal(await run('!보룸시작', { botOff: true }), false);
+  assert.equal(await run('!보룸시작', { manageOff: true }), false);
+  assert.equal(await run('!보룸시작', { userId: '3' }), true);
   assert.match(replies[0], /관리 권한이 없습니다/);
 });
 
@@ -49,13 +49,13 @@ test('start requires server confirmation and stop releases only local VOX', asyn
     },
   };
   const unconfirmed = setup(adapter);
-  await unconfirmed.run('-보룸시작 테스트 보이스룸');
-  await unconfirmed.run('-보룸종료');
+  await unconfirmed.run('!보룸시작 테스트 보이스룸');
+  await unconfirmed.run('!보룸종료');
   assert.match(unconfirmed.replies[0], /개설 여부는 확인되지 않았습니다/);
   assert.match(unconfirmed.replies[1], /보룸을 종료 중 입니다\.\.$/);
   const confirmed = setup(adapter, roomId => ({ wait: async callId => roomId === '1' && callId === '3', close() {} }));
-  await confirmed.run('-보룸시작 테스트 보이스룸');
-  await confirmed.run('-보룸종료');
+  await confirmed.run('!보룸시작 테스트 보이스룸');
+  await confirmed.run('!보룸종료');
   assert.match(confirmed.replies[0], /보룸을 시작하였습니다/);
   assert.match(confirmed.replies[1], /현재 종료할 보룸이 없습니다/);
 });
@@ -63,7 +63,7 @@ test('start requires server confirmation and stop releases only local VOX', asyn
 test('local disconnect reports unavailable or unverified without claiming room termination',async()=>{
   for(const adapter of [{},{disconnect:async()=>({localReleased:false})}]){
     const {replies,run}=setup(adapter);
-    await run('-보룸종료');
+    await run('!보룸종료');
     assert.match(replies[0],/종료할 수 없습니다|처리하지 못했습니다/);
   }
 });
@@ -82,14 +82,14 @@ test('unavailable operations return their status without sending requests', asyn
 test('voice time uses confirmed timestamps and distinguishes unavailable state',async()=>{
  const start=Date.parse('2026-11-29T12:30:00Z');
  const active=setup(null,undefined,undefined,async r=>{assert.equal(r,'1');return {state:'active',startedAt:start,serverTime:true,elapsedMs:5072000};});
- await active.run('-보룸시간');
+ await active.run('!보룸시간');
  assert.match(active.replies[0],/진행 중/);
  assert.match(active.replies[0],/21:30:00/);
  assert.match(active.replies[0],/1시간 24분 32초/);
- assert.equal(await active.run('-보룸시간',{botOff:true}),false);
- assert.equal(await active.run('-보룸시간',{manageOff:true}),false);
+ assert.equal(await active.run('!보룸시간',{botOff:true}),false);
+ assert.equal(await active.run('!보룸시간',{manageOff:true}),false);
  for(const [state,pattern] of [[{state:'unknown'},/상태를 확인할 수 없습니다/],[{state:'active'},/진행 시간 : 확인 불가/],[{state:'ended'},/진행 중인 보이스룸이 없습니다/],[{state:'observed',startedAt:start,serverTime:false,elapsedMs:1000},/현재 상태 미확인/]]){
-  const x=setup(null,undefined,undefined,async()=>state);await x.run('-보룸시간');assert.match(x.replies[0],pattern);
+  const x=setup(null,undefined,undefined,async()=>state);await x.run('!보룸시간');assert.match(x.replies[0],pattern);
  }
 });
 test('timing requires same confirmed call, preserves duplicate invite time, and does not leak coordinates',async()=>{
@@ -111,25 +111,25 @@ test('normal hangup requires same-call server termination and refuses non-sole m
  let result={requestAccepted:true},confirmed=true,closed=0;
  const adapter={status:async()=>({stopAvailable:true,localActive:true,localCallId:'3'}),stop:async x=>{assert.deepEqual(x,{roomId:'1',voiceRoomId:'3'});return result;},disconnect:()=>assert.fail('unexpected disconnect')};
  const {run,replies}=setup(adapter,undefined,(r,c)=>{assert.equal(r,'1');assert.equal(c,'3');return {wait:async()=>confirmed,close:()=>closed++}});
- await run('-보룸종료');assert.match(replies.at(-1),/보룸을 종료하였습니다/);
- confirmed=false;await run('-보룸종료');assert.match(replies.at(-1),/실제 종료 여부는 확인되지 않았습니다/);
- result={soleModeratorRequired:true};await run('-보룸종료');assert.match(replies.at(-1),/유일한 진행자/);
+ await run('!보룸종료');assert.match(replies.at(-1),/보룸을 종료하였습니다/);
+ confirmed=false;await run('!보룸종료');assert.match(replies.at(-1),/실제 종료 여부는 확인되지 않았습니다/);
+ result={soleModeratorRequired:true};await run('!보룸종료');assert.match(replies.at(-1),/유일한 진행자/);
  assert.equal(closed,3);
 });
 
 test('title change command enforces manager permissions and reports verified results',async()=>{
  let result={requestAccepted:true,verified:true},calls=[];
  const {run,replies}=setup({changeTitle:async x=>{calls.push(x);return result;}});
- await run('-보룸제목변경 새 보이스룸',{userId:'3'});
- await run('-보룸제목변경');
- await run('-보룸제목변경 '+ '가'.repeat(41));
+ await run('!보룸제목변경 새 보이스룸',{userId:'3'});
+ await run('!보룸제목변경');
+ await run('!보룸제목변경 '+ '가'.repeat(41));
  assert.equal(calls.length,0);
- await run('-보룸제목변경 새 보이스룸');
+ await run('!보룸제목변경 새 보이스룸');
  assert.deepEqual(calls,[{roomId:'1',title:'새 보이스룸'}]);
  assert.match(replies.at(-1),/보룸 제목을 변경하였습니다/);
- result={requestAccepted:true,verified:false};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/변경 여부는 확인되지 않았습니다/);
- result={moderatorRequired:true};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/진행자 권한이 필요합니다/);
- result={noLocalSession:true};await run('-보룸제목변경 새 제목');assert.match(replies.at(-1),/참여 중이 아닙니다/);
+ result={requestAccepted:true,verified:false};await run('!보룸제목변경 새 제목');assert.match(replies.at(-1),/변경 여부는 확인되지 않았습니다/);
+ result={moderatorRequired:true};await run('!보룸제목변경 새 제목');assert.match(replies.at(-1),/진행자 권한이 필요합니다/);
+ result={noLocalSession:true};await run('!보룸제목변경 새 제목');assert.match(replies.at(-1),/참여 중이 아닙니다/);
 });
 test('title change wire uses exact current call and full moderator roster, then checks title',async()=>{
  const {changeVoiceRoomTitle}=require('../../shared/vox30-adapter');
@@ -155,11 +155,11 @@ test('title change wire uses exact current call and full moderator roster, then 
 test('source join and role commands report verified versus invitation-only results',async()=>{
  const calls=[],adapter={status:async()=>({joinTrialAvailable:true,speakerAutoAcceptAvailable:true,moderatorAutoAcceptAvailable:true}),join:async x=>{calls.push(['join',x.roomId]);return {requestAccepted:true,verified:true}},grantRole:async x=>{calls.push([x.role,x.targetUserId]);return {requestAccepted:true,verified:false}},acceptRole:async x=>{calls.push(['accept',x.role]);return {handled:true,verified:true}}};
  const {run,replies}=setup(adapter);
- await run('-보룸참가');assert.match(replies.at(-1),/보룸에 참가하였습니다/);
- await run('-진행자수락');assert.match(replies.at(-1),/진행자 권한을 수락하였습니다/);
- await run('-스피커받기');assert.match(replies.at(-1),/스피커 권한을 수락하였습니다/);
- await run('-진행자주기 8000');assert.match(replies.at(-1),/진행자 권한 초대를 보냈습니다/);
- await run('-스피커주기 9000');assert.match(replies.at(-1),/스피커 권한 초대를 보냈습니다/);
+ await run('!보룸참가');assert.match(replies.at(-1),/보룸에 참가하였습니다/);
+ await run('!진행자수락');assert.match(replies.at(-1),/진행자 권한을 수락하였습니다/);
+ await run('!스피커받기');assert.match(replies.at(-1),/스피커 권한을 수락하였습니다/);
+ await run('!진행자주기 8000');assert.match(replies.at(-1),/진행자 권한 초대를 보냈습니다/);
+ await run('!스피커주기 9000');assert.match(replies.at(-1),/스피커 권한 초대를 보냈습니다/);
  assert.deepEqual(calls,[['join','1'],['accept','moderator'],['accept','speaker'],['moderator','8000'],['speaker','9000']]);
 });
 test('source role grants require current moderator and exact target role',async()=>{
@@ -195,11 +195,11 @@ test('source invitation requires authenticated matching recipient and explicit a
 test('voice departure command leaves only current room, respects management and sole moderator guard',async()=>{
  let calls=0,result={requestAccepted:true,localReleased:true};
  const {run,replies}=setup({leave:async x=>{calls++;assert.deepEqual(x,{roomId:'1'});return result;},stop:()=>assert.fail('must not end room'),disconnect:()=>assert.fail('must not disconnect without server approval')});
- await run('-보룸퇴장',{userId:'3'});assert.equal(calls,0);
- await run('-보룸퇴장 extra');assert.equal(calls,0);
- await run('-보룸퇴장');assert.match(replies.at(-1),/보룸에서 퇴장하였습니다/);
- result={soleModerator:true};await run('-보룸퇴장');assert.match(replies.at(-1),/유일한 진행자/);
- result={noLocalSession:true};await run('-보룸퇴장');assert.match(replies.at(-1),/참여 중이 아닙니다/);
+ await run('!보룸퇴장',{userId:'3'});assert.equal(calls,0);
+ await run('!보룸퇴장 extra');assert.equal(calls,0);
+ await run('!보룸퇴장');assert.match(replies.at(-1),/보룸에서 퇴장하였습니다/);
+ result={soleModerator:true};await run('!보룸퇴장');assert.match(replies.at(-1),/유일한 진행자/);
+ result={noLocalSession:true};await run('!보룸퇴장');assert.match(replies.at(-1),/참여 중이 아닙니다/);
 });
 test('normal departure sends hangup only when another moderator remains and membership is verified',async()=>{
  const {leaveVoiceRoom}=require('../../shared/vox30-adapter');
@@ -257,7 +257,7 @@ test('join failure messages distinguish missing current room, authorization and 
  let reason='membership-unconfirmed';
  const {run,replies}=setup({status:async()=>({joinTrialAvailable:true}),join:async()=>({requestAccepted:false,reason})});
  for(const [value,expected] of [['membership-unconfirmed','채팅방 참여 정보를'],['missing-call-id','접속 정보를'],['endpoint-mismatch','접속 정보가 일치하지'],['not-live','열린 보룸이 없습니다'],['server-rejected','참가 요청을 거절'],['login-timeout','응답 시간이 초과']]){
-  reason=value;await run('-보룸참가');assert.ok(replies.at(-1).includes(expected));
+  reason=value;await run('!보룸참가');assert.ok(replies.at(-1).includes(expected));
  }
 });
 

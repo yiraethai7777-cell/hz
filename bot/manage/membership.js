@@ -44,17 +44,17 @@ function createMembership({dir,allowedRooms=null,isEnabled=()=>true,botId=()=>nu
     if(!authorized(e))return format('ADMIN','방장, 부방장 및 봇 계정만 설정할 수 있습니다.');
     const value=e.args[0]?.toLowerCase();
     if(e.args.length!==1||!['on','off'].includes(value))return format('ADMIN','사용법 : -'+name+' on/off\n현재 상태 : '+onoff(get(e.roomId)[kind]));
-    set(e.roomId,kind,value==='on');audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-'+name+' '+value,result:label+' 알림 '+onoff(get(e.roomId)[kind])});return format('ADMIN',label+' 알림 : '+onoff(get(e.roomId)[kind]));
+    set(e.roomId,kind,value==='on');audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!'+name+' '+value,result:label+' 알림 '+onoff(get(e.roomId)[kind])});return format('ADMIN',label+' 알림 : '+onoff(get(e.roomId)[kind]));
    }});
   }
   core.register({name:'입장변경',section:'OWNER',description:'입장 문구 변경 (줄바꿈 지원 / {닉네임} 선택 / 초기화)',execute:e=>{
    if(!authorized(e))return format('ADMIN','방장, 부방장 및 봇 계정만 설정할 수 있습니다.');
    const r=id(e.roomId);if(!r||(allowedRooms&&!allowedRooms.has(r)))return format('ADMIN','설정할 수 없는 채팅방입니다.');
-   const value=(e.text?.replace(/^-\s*입장변경(?:\s+|$)/u,'')??e.args.join(' ')).replace(/\r\n?/g,'\n').trim();
-   if(!value)return format('ADMIN','사용법 : -입장변경 {닉네임}님 환영합니다!\n초기화 : -입장변경 초기화\n현재 문구 : '+(get(r).joinTemplate||DEFAULT_JOIN));
+   const value=(e.text?.replace(/^!\s*입장변경(?:\s+|$)/u,'')??e.args.join(' ')).replace(/\r\n?/g,'\n').trim();
+   if(!value)return format('ADMIN','사용법 : !입장변경 {닉네임}님 환영합니다!\n초기화 : !입장변경 초기화\n현재 문구 : '+(get(r).joinTemplate||DEFAULT_JOIN));
    const reset=value==='초기화';if(!reset&&!validTemplate(value))return format('ADMIN','1,000자 이내의 문구를 입력해 주세요. 줄바꿈은 가능하며 {닉네임}은 최대 한 번 사용할 수 있습니다.');
    const next={...get(r)};if(reset)delete next.joinTemplate;else next.joinTemplate=value;save(r,next);
-   audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-입장변경',result:reset?'기본 문구 복원':'입장 문구 변경'});
+   audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!입장변경',result:reset?'기본 문구 복원':'입장 문구 변경'});
    return reset?format('ADMIN','입장 문구를 초기화했습니다.\n\n'+DEFAULT_JOIN):next.joinTemplate;
   }});
   core.register({name:'입퇴장설정',section:'MANAGEMENT',description:'현재 방 입퇴장 알림 상태',execute:e=>{const s=get(e.roomId);return format('ADMIN','입장 알림 : '+onoff(s.join)+'\n퇴장 알림 : '+onoff(s.leave));}});

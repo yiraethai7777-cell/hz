@@ -17,7 +17,7 @@ function createOpenProfileLink({botId=()=>'',lookup,fetchMessage,noticeTarget=()
   try{
    const self=!e.args.length&&!mentions(e.msg).length&&!reference(e.msg);
    const t=self?{id:e.userId,name:e.msg?.sender?.name}:await resolveTarget({msg:e.msg,args:e.args,roomId:e.roomId,noticeTarget:l=>noticeTarget(e.roomId,l),fetchMessage});
-   if(!t)return '사용법 : -옾링 / -옾링 @대상 / -옾링 아이디 / 답장';
+   if(!t)return '사용법 : !옾링 / !옾링 @대상 / !옾링 아이디 / 답장';
    const departed=isDeparted(e.roomId,t.id)===true;
    let profile=null;
    if(!departed)try{profile=await lookup(e.roomId,t.id);}catch{}

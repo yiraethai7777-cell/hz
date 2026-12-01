@@ -69,13 +69,13 @@ function createQuiz({dir,send,botId=()=>'',getName=()=>'',rewardQuiz=()=>({statu
  }
  async function start(e){
   const r=e.roomId;if(!eligible(e))return '활성화된 오픈채팅방에서만 퀴즈를 사용할 수 있습니다.';
-  if(e.args.length>1||(e.args.length===1&&!LEVELS.includes(e.args[0])))return '사용법 : -퀴즈 [쉬움/보통/어려움]';
+  if(e.args.length>1||(e.args.length===1&&!LEVELS.includes(e.args[0])))return '사용법 : !퀴즈 [쉬움/보통/어려움]';
   const level=e.args[0];
   if(!logId(e.msg))return '퀴즈 요청을 확인할 수 없습니다.';
   if(active.has(r))return '이미 진행 중인 퀴즈가 있습니다.';
   const remaining=cooldowns.remaining(r);if(remaining>0)return '퀴즈는 '+Math.ceil(remaining/1000)+'초 후 다시 사용할 수 있습니다.';
   if(active.size>=CAP)return '퀴즈가 많이 진행 중입니다. 잠시 후 다시 시도해 주세요.';
-  const receiveAt=e.receivedAt??clock(),q=next(r,level);if(!q)return level?'이 채팅방의 '+level+' 난이도 미출제 문제가 없습니다. 다른 난이도 또는 -퀴즈를 사용해 주세요.':'이 채팅방의 퀴즈 1,600문제를 모두 출제했습니다. 중복 방지를 위해 출제를 종료합니다.';
+  const receiveAt=e.receivedAt??clock(),q=next(r,level);if(!q)return level?'이 채팅방의 '+level+' 난이도 미출제 문제가 없습니다. 다른 난이도 또는 !퀴즈를 사용해 주세요.':'이 채팅방의 퀴즈 1,600문제를 모두 출제했습니다. 중복 방지를 위해 출제를 종료합니다.';
   const st={q,phase:'pending',startedAt:clock(),candidates:[],timer:null,hintTimer:null,log:'',expiresAt:Infinity,ackAt:Infinity};
   active.set(r,st);
   try{

@@ -106,7 +106,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
   if(role!==2||!permitted(r)||!activeKind()||excluded().has(item.user)||listAdmins(r).includes(item.user))return false;
   let appliedKind='';
   if(await apply(r,item,()=>{appliedKind=activeKind();return !!appliedKind&&!excluded().has(item.user)&&!listAdmins(r).includes(item.user);})){
-   record(r,{userId:bot,msg:{sender:{name:'봇'}}},appliedKind==='finance'?'-사행성':'-홍금','링크 가리기',item);return true;
+   record(r,{userId:bot,msg:{sender:{name:'봇'}}},appliedKind==='finance'?'!사행성':'!홍금','링크 가리기',item);return true;
   }
   return false;
  }
@@ -127,7 +127,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
   if(item.hidden)return format('ADMIN','이미 가려진 메시지입니다.');
   const ok=await apply(r,item,()=>canManage(e));
   const result=ok?'원본 메시지를 가렸습니다.':'원본 메시지 가리기를 확인하지 못했습니다.';
-  record(r,e,'-가리기 (답장)',result,item);
+  record(r,e,'!가리기 (답장)',result,item);
   return format('ADMIN',result);
  }
  async function exemptionTarget(r,e){
@@ -153,14 +153,14 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    setExempt(r,u,on);
    const result=on?'홍보 허용 완료':'홍보 허용 해제';
-   record(r,e,'-'+name,result,{user:u});
+   record(r,e,'!'+name,result,{user:u});
    return format('ADMIN',result+'\\n아이디 : '+u);
   }});
   core.register({name:'가리기',section:'MANAGEMENT',description:'이전 채팅 가리기 (개수, 봇 포함) / 원본 메시지 가리기 (답장)',execute:async e=>{
    const r=id(e.roomId),anchor=id(e.msg?.message?.logId??e.msg?.logId);
    if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    if(!e.args.length&&directMessageReference(e.msg))return hideReply(r,e,anchor);
-   if(e.args.length!==1||!/^[1-9]\d*$/.test(e.args[0])||Number(e.args[0])>MAX)return format('ADMIN','사용법 : -가리기 (1~'+MAX+'개) / 원본 메시지에 답장으로 -가리기');
+   if(e.args.length!==1||!/^[1-9]\d*$/.test(e.args[0])||Number(e.args[0])>MAX)return format('ADMIN','사용법 : !가리기 (1~'+MAX+'개) / 원본 메시지에 답장으로 !가리기');
    if(!anchor)return format('ADMIN','명령어 위치를 확인할 수 없습니다.');
    const n=Number(e.args[0]);
    const live=rows(r).filter(x=>BigInt(x.log)<BigInt(anchor)).slice(-n).reverse();
@@ -188,19 +188,19 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
     already+=results.filter(x=>x==='already').length;
    }
    const result='가리기 : '+ok+'개 / 이미 가림 : '+already+'개 / 미확인 : '+(n-ok-already)+'개';
-   record(r,e,'-가리기 '+n,result);return format('ADMIN',result);
+   record(r,e,'!가리기 '+n,result);return format('ADMIN',result);
   }});
   core.register({name:'사행성',section:'MANAGEMENT',description:'금융·리워드 관련 링크 가리기 (on/off)',execute:e=>{
    const r=id(e.roomId);if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    const v=e.args[0]?.toLowerCase();
-   if(e.args.length!==1||!['on','off'].includes(v))return format('ADMIN','사용법 : -사행성 on/off\n현재 상태 : '+(financeEnabled.has(r)?'ON':'OFF'));
-   const on=v==='on';setFinance(r,on);const result='사행성 링크 차단 : '+(on?'ON':'OFF');record(r,e,'-사행성',result);return format('ADMIN',result);
+   if(e.args.length!==1||!['on','off'].includes(v))return format('ADMIN','사용법 : !사행성 on/off\n현재 상태 : '+(financeEnabled.has(r)?'ON':'OFF'));
+   const on=v==='on';setFinance(r,on);const result='사행성 링크 차단 : '+(on?'ON':'OFF');record(r,e,'!사행성',result);return format('ADMIN',result);
   }});
   core.register({name:'홍금',section:'MANAGEMENT',description:'카카오톡 오픈채팅방·오픈프로필 링크 가리기 (on/off)',execute:e=>{
    const r=id(e.roomId);if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    const v=e.args[0]?.toLowerCase();
-   if(e.args.length>1||(v&&!['on','off'].includes(v)))return format('ADMIN','사용법 : -홍금 on/off');
-   const on=v?v==='on':!enabled.has(r);set(r,on);record(r,e,'-홍금','홍보 금지 '+(on?'ON':'OFF'));return format('ADMIN','홍보 금지 : '+(on?'ON':'OFF'));
+   if(e.args.length>1||(v&&!['on','off'].includes(v)))return format('ADMIN','사용법 : !홍금 on/off');
+   const on=v?v==='on':!enabled.has(r);set(r,on);record(r,e,'!홍금','홍보 금지 '+(on?'ON':'OFF'));return format('ADMIN','홍보 금지 : '+(on?'ON':'OFF'));
   }});
  }
  function observeOutgoing(room,result){

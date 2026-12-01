@@ -47,7 +47,7 @@ function registerVoiceRoom(core, {
   core.register({name:'보룸시간',section:'MANAGEMENT',developing:true,description:'보이스룸 시작 시각 및 진행 시간 확인',async execute(event){
     const reply=body=>event.format('VOICE',body);
     if(!canManage(event))return reply('관리 권한이 없습니다.');
-    if(event.args.length)return reply('사용법 : -보룸시간');
+    if(event.args.length)return reply('사용법 : !보룸시간');
     try{
       const state=await getVoiceTime?.(event.roomId);
       if(state?.state==='ended')return reply('현재 진행 중인 보이스룸이 없습니다.');
@@ -81,7 +81,7 @@ function registerVoiceRoom(core, {
 
   register('보룸제목변경', '보이스룸 제목 변경 (제목)', async ({ roomId, args }, adapter) => {
     const title=args.join(' ').trim();
-    if(!title)return '사용법 : -보룸제목변경 (제목)';
+    if(!title)return '사용법 : !보룸제목변경 (제목)';
     if([...title].length>40 || /[\x00-\x1f\x7f]/u.test(title))return '보이스룸 제목은 40자까지 입력할 수 있습니다.';
     if(typeof adapter.changeTitle!=='function')return '현재 보룸 제목을 변경할 수 없습니다.';
     const result=await adapter.changeTitle({roomId,title});
@@ -95,7 +95,7 @@ function registerVoiceRoom(core, {
   });
 
   register('보룸퇴장', '보이스룸을 유지하고 봇만 퇴장', async ({roomId,args},adapter)=>{
-    if(args.length)return '사용법 : -보룸퇴장';
+    if(args.length)return '사용법 : !보룸퇴장';
     if(typeof adapter.leave!=='function')return '현재 보룸 퇴장 기능을 사용할 수 없습니다.';
     const result=await adapter.leave({roomId});
     if(result?.noLocalSession)return '봇이 현재 보룸에 참여 중이 아닙니다.';

@@ -28,7 +28,7 @@ test('unconfirmed hide is reported as unverified, not success',async()=>{
  const mod=createChatHide({canManage:()=>true,botId:()=> '10',hide:async()=>({status:0,verified:false})});
  mod.register(core);
  await mod.observe(msg,{roomId:'1',userId:'30',text:'test'});
- await core.handle({roomId:'1',userId:'10',text:'-가리기 1',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10'},message:{logId:'101',type:1}}});
+ await core.handle({roomId:'1',userId:'10',text:'!가리기 1',msg:{room:{id:'1',isOpenChat:true},sender:{id:'10'},message:{logId:'101',type:1}}});
  assert.match(sent[0],/가리기 : 0개.*미확인 : 1개/);
 });
 

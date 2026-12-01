@@ -18,25 +18,25 @@ function createGameAccounts({dir,botId=()=>'',now=Date.now,onPersist=()=>{},getN
  function get(r,u){if(!id(r)||!id(u))return null;const a=read(r).data.users[u];return a?structuredClone(a):null;}
  function nameOf(r,u,a,preferred){return clean(preferred||getName(r,u)||a?.name)||'이름 미확인';}
  function ranks(entry){if(entry.ranks)return entry.ranks;const rows=Object.entries(entry.data.users).filter(([u,a])=>id(u)&&validCoins(a?.coins)).map(([u,a])=>({id:u,coins:a.coins,name:a.name})).sort((a,b)=>b.coins-a.coins||a.id.localeCompare(b.id));let rank=0,prev=null;for(let i=0;i<rows.length;i++){if(rows[i].coins!==prev)rank=i+1;rows[i].rank=rank;prev=rows[i].coins;}return entry.ranks=rows;}
- const error=s=>format('GAME',s),usage='사용법 : -송금 @유저 금액\n또는 대상 메시지에 답장으로 -송금 금액';
+ const error=s=>format('GAME',s),usage='사용법 : !송금 @유저 금액\n또는 대상 메시지에 답장으로 !송금 금액';
  function scope(e){return id(e.roomId)&&id(e.userId)&&e.msg?.room?.isOpenChat===true;}
  function join(e){
   const r=e.roomId,u=e.userId,name=nameOf(r,u,null,e.msg?.sender?.name);
-  if(e.args.length)return error('사용법 : -게임가입');
+  if(e.args.length)return error('사용법 : !게임가입');
   const data=read(r).data;if(Object.hasOwn(data.users,u))return error(name+'님은 이미 게임에 가입하셨습니다.');
   const account={joinedAt:now(),coins:STARTING_COINS,inventory:{},name};
   save(r,{...data,users:{...data.users,[u]:account}});
   return format('GAME',name+'님의 게임 가입이 완료되었습니다.\n\n보유 코인 : '+num(account.coins)+' 코인\n가입일 : '+new Date(account.joinedAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}));
  }
  function wallet(e){
-  if(e.args.length)return error('사용법 : -지갑');
+  if(e.args.length)return error('사용법 : !지갑');
   const r=e.roomId,u=e.userId,entry=read(r),a=entry.data.users[u];
-  if(!a)return error('먼저 -게임가입을 해주세요.');if(!validCoins(a.coins))return error('잔액을 확인할 수 없습니다.');
+  if(!a)return error('먼저 !게임가입을 해주세요.');if(!validCoins(a.coins))return error('잔액을 확인할 수 없습니다.');
   const rank=ranks(entry).find(v=>v.id===u)?.rank;
   return fold(format('WALLET',nameOf(r,u,a,e.msg?.sender?.name)+'님의 지갑'),LINE+'\n[ 지갑 정보 ]\n\n보유 코인 : '+num(a.coins)+' 코인\n재산 순위 : '+rank+'위\n'+LINE);
  }
  function ranking(e){
-  if(e.args.length)return error('사용법 : -코인순위');
+  if(e.args.length)return error('사용법 : !코인순위');
   const r=e.roomId,rows=ranks(read(r));
   if(!rows.length)return format('RANKING','아직 게임 가입자가 없습니다.');
   const top=rows.slice(0,10),max=top[0].coins;
@@ -64,7 +64,7 @@ function createGameAccounts({dir,botId=()=>'',now=Date.now,onPersist=()=>{},getN
   const data=read(r).data,receipt=data.transfers??{};
   if(Object.hasOwn(receipt,log))return null;
   const from=data.users[u],to=data.users[target];
-  if(!from)return error('먼저 -게임가입을 해주세요.');
+  if(!from)return error('먼저 !게임가입을 해주세요.');
   if(!to)return error('받는 사람이 게임에 가입하지 않았습니다.');
   if(!validCoins(from.coins)||!validCoins(to.coins))return error('잔액을 확인할 수 없습니다.');
   if(from.coins<amount)return error('보유 코인이 부족합니다.\n보유 코인 : '+num(from.coins)+' 코인');
@@ -78,9 +78,9 @@ function createGameAccounts({dir,botId=()=>'',now=Date.now,onPersist=()=>{},getN
   return fold(format('TRANSFER','송금이 완료되었습니다.'),LINE+'\n[ 송금 정보 ]\n\n보낸 사람 : '+fromName+'\n받는 사람 : '+toName+'\n송금 금액 : '+num(amount)+' 코인\n남은 잔액 : '+num(remaining)+' 코인\n'+LINE);
  }
  function inventory(e){
-  if(e.args.length)return error('사용법 : -인벤');
+  if(e.args.length)return error('사용법 : !인벤');
   const r=e.roomId,u=e.userId,a=read(r).data.users[u];
-  if(!a)return error('먼저 -게임가입을 해주세요.');
+  if(!a)return error('먼저 !게임가입을 해주세요.');
   // Item ID -> {name,category,quantity,...metadata}; numeric stacks also supported.
   const items=Object.entries(a.inventory||{}).flatMap(([key,v])=>{
    const quantity=typeof v==='number'?v:v?.quantity;

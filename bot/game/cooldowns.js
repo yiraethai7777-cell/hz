@@ -22,9 +22,9 @@ function createGameCooldowns({dir,botId=()=>'',onPersist=()=>{},audit=null}={}){
   if(!canConfigure(e,botId))return format('ADMIN','봇 계정, 방장, 부방장만 사용할 수 있습니다.');
   const r=e.roomId,[g,raw]=e.args;
   if(!e.args.length)return format('ADMIN','게임 쿨타임 설정\n\n'+Object.keys(DEFAULTS).map(g=>g+' : '+show(get(r,g))).join('\n'));
-  if(e.args.length!==2||!validGame(g)||!/^(?:0|[1-9]\d{0,4})(?:초)?$/.test(raw)||!validSeconds(Number(raw.replace(/초$/,''))))return format('ADMIN','사용법 : -게임쿨타임 (퀴즈/타자게임) (0~86400초)\n예시 : -게임쿨타임 퀴즈 60\n0초 : 쿨타임 해제');
+  if(e.args.length!==2||!validGame(g)||!/^(?:0|[1-9]\d{0,4})(?:초)?$/.test(raw)||!validSeconds(Number(raw.replace(/초$/,''))))return format('ADMIN','사용법 : !게임쿨타임 (퀴즈/타자게임) (0~86400초)\n예시 : !게임쿨타임 퀴즈 60\n0초 : 쿨타임 해제');
   const n=Number(raw.replace(/초$/,''));set(r,g,n);
-  audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'-게임쿨타임 '+g+' '+n,result:g+' '+show(n)});
+  audit?.record({roomId:r,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!게임쿨타임 '+g+' '+n,result:g+' '+show(n)});
   return format('ADMIN','게임 쿨타임이 설정되었습니다.\n\n게임 : '+g+'\n쿨타임 : '+show(n));
  }});}
  return {register,get};

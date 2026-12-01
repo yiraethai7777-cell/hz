@@ -76,22 +76,22 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
     const outcome=await releaseWithRetry(r,uid);if(!outcome)throw Error('unban unverified');
     const completion=name+'님을 내보낸 후 벤 해제 요청을 완료하였습니다.';
     if(outcome==='acknowledged'){
-     onAction(r,uid,'kick');record(r,actor,msg,uid,name,'-내풀','강퇴 성공 / 벤 해제 요청 성공 / 목록 미확인');logged=true;
+     onAction(r,uid,'kick');record(r,actor,msg,uid,name,'!내풀','강퇴 성공 / 벤 해제 요청 성공 / 목록 미확인');logged=true;
      const result=await send(r,completion);
      index({roomId:r,userId:uid,name,result,kind:'ban'});return null;
     }
     onAction(r,uid,'release');
-    record(r,actor,msg,uid,name,'-내풀','강퇴 후 벤 해제 완료');logged=true;
+    record(r,actor,msg,uid,name,'!내풀','강퇴 후 벤 해제 완료');logged=true;
     for(const [k,n] of Object.entries(state.notices))if(n.roomId===r&&n.userId===uid&&n.kind==='ban')delete state.notices[k];save();
     return completion;
    }
    onAction(r,uid,'kick');
-   record(r,actor,msg,uid,name,'-벤','강퇴 요청 성공');logged=true;
+   record(r,actor,msg,uid,name,'!벤','강퇴 요청 성공');logged=true;
    await sendBan(r,uid,name);return null;
   }catch(err){
    logger.error('[BOT] direct moderation failed',release?'release':'ban',err?.name||'Error');
-   if(!logged)record(r,actor,msg,uid,name,release?'-내풀':'-벤',kicked?'강퇴 성공 / 벤 해제 미확인':'요청 실패 또는 결과 미확인');
-   // Keep actual failures in the server/management logs; no public -내풀 failure notice.
+   if(!logged)record(r,actor,msg,uid,name,release?'!내풀':'!벤',kicked?'강퇴 성공 / 벤 해제 미확인':'요청 실패 또는 결과 미확인');
+   // Keep actual failures in the server/management logs; no public !내풀 failure notice.
    if(release){if(kicked&&!logged)onAction(r,uid,'kick');return null;}
    return format('ADMIN',kicked?'강퇴 요청 성공, 완료 알림 전송 실패':'강퇴 요청 실패 또는 결과 미확인');
   }finally{locked.delete(key);}
@@ -103,7 +103,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
   for(const [name,add] of [['관리자추가',true],['관리자삭제',false]])core.register({name,section:'BOT',description:'방별 추가 관리자 '+(add?'등록':'삭제')+' (사용자 ID)',execute:e=>{
    if(e.userId!==id(botId()))return format('ADMIN','봇 계정만 설정할 수 있습니다.');
    const target=id(e.args[0]);if(e.args.length!==1||!target||target===id(botId()))return format('ADMIN','사용법 : -'+name+' (사용자 ID)');
-   const list=new Set(state.admins[e.roomId]||[]);if(add)list.add(target);else list.delete(target);state.admins[e.roomId]=[...list];save();record(e.roomId,e.userId,e.msg,target,getName(e.roomId,target),'-'+name,add?'관리자 등록 완료':'관리자 삭제 완료');return format('ADMIN','관리자 '+(add?'추가':'삭제')+' 완료\n아이디 : '+target);
+   const list=new Set(state.admins[e.roomId]||[]);if(add)list.add(target);else list.delete(target);state.admins[e.roomId]=[...list];save();record(e.roomId,e.userId,e.msg,target,getName(e.roomId,target),'!'+name,add?'관리자 등록 완료':'관리자 삭제 완료');return format('ADMIN','관리자 '+(add?'추가':'삭제')+' 완료\n아이디 : '+target);
   }});
  }
  async function handle(msg,e){

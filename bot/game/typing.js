@@ -46,7 +46,7 @@ function createTyping({send,canHandle=()=>true,isEnabled=()=>true,getCooldown=()
  async function start(e){
   const r=e.roomId;if(!eligible(e))return '활성화된 오픈채팅방에서만 타자게임을 사용할 수 있습니다.';
   if(!logId(e.msg))return '타자게임 요청을 확인할 수 없습니다.';
-  if(e.args.length>1||(e.args.length===1&&!LEVELS.includes(e.args[0])))return '사용법 : -타자게임 [쉬움/보통/어려움]';
+  if(e.args.length>1||(e.args.length===1&&!LEVELS.includes(e.args[0])))return '사용법 : !타자게임 [쉬움/보통/어려움]';
   if(active.has(r))return '이미 진행 중인 타자게임이 있습니다.';
   const remaining=cooldowns.remaining(r);if(remaining>0)return '타자게임은 '+Math.ceil(remaining/1000)+'초 후 다시 사용할 수 있습니다.';
   if(active.size>=MAX_ACTIVE)return '진행 중인 게임이 많습니다. 잠시 후 다시 시도해 주세요.';

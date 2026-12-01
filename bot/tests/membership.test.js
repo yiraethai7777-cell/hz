@@ -8,8 +8,8 @@ test('membership opt-in, room isolation, owner authorization, fold, dedup and pe
  let m=createMembership(opts),core=createCore({send});m.register(core);
  const command=(text,userId='10',roomId='1')=>core.handle({text,userId,roomId,msg:{room:{isOpenChat:true}}});
  assert.equal(await m.handle('join',event()),0);
- await command('-입장알림 on','20');assert.equal(m.activeCount(),0);
- await command('-입장알림 on');assert.equal(m.activeCount(),1);
+ await command('!입장알림 on','20');assert.equal(m.activeCount(),0);
+ await command('!입장알림 on');assert.equal(m.activeCount(),1);
  assert.equal(await m.handle('join',event('2')),0);
  assert.equal(await m.handle('leave',event()),0);
  assert.equal(await m.handle('join',event()),1);
@@ -18,30 +18,30 @@ test('membership opt-in, room isolation, owner authorization, fold, dedup and pe
  assert.equal(await m.handle('join',event()),0);
  m=createMembership(opts);assert.equal(m.activeCount(),1);
  core=createCore({send});m.register(core);
- await command('-퇴장알림 on');assert.equal(await m.handle('leave',event()),1);
- await command('-입장알림 off');assert.equal(await m.handle('join',event()),0);
- await command('-퇴장알림 off');assert.equal(m.activeCount(),0);
+ await command('!퇴장알림 on');assert.equal(await m.handle('leave',event()),1);
+ await command('!입장알림 off');assert.equal(await m.handle('join',event()),0);
+ await command('!퇴장알림 off');assert.equal(m.activeCount(),0);
  assert.equal(createMembership(opts).activeCount(),0);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
-test('ignore non-open rooms, unknown rooms, invalid IDs and self',async()=>{const m=createMembership({botId:()=> '10',allowedRooms:new Set(['1']),send:async()=>{throw Error('unexpected')}});const core=createCore({send:async()=>{}});m.register(core);await core.handle({text:'-입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});assert.equal(await m.handle('join',{...event(),room:{id:'1',isOpenChat:false}}),0);assert.equal(await m.handle('join',{...event(),members:[{id:'10',name:'봇'},{id:9007199254740992}]}),0);});
+test('ignore non-open rooms, unknown rooms, invalid IDs and self',async()=>{const m=createMembership({botId:()=> '10',allowedRooms:new Set(['1']),send:async()=>{throw Error('unexpected')}});const core=createCore({send:async()=>{}});m.register(core);await core.handle({text:'!입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});assert.equal(await m.handle('join',{...event(),room:{id:'1',isOpenChat:false}}),0);assert.equal(await m.handle('join',{...event(),members:[{id:'10',name:'봇'},{id:9007199254740992}]}),0);});
 
 test('join premium folded detail; leave contains premium details and reply instruction without profile lookup',async()=>{
  const messages=[],calls=[],send=async(r,t)=>messages.push(t);const m=createMembership({botId:()=> '10',send,getActivity:()=>({rejoins:2}),now:()=>Date.parse('2026-11-29T13:46:12Z'),lookupProfile:async(r,u)=>{calls.push([r,u]);return 'https://open.kakao.com/o/sExample';}});const core=createCore({send});m.register(core);
- await core.handle({text:'-입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+ await core.handle({text:'!입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});await core.handle({text:'!퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  const e={...event(),members:[{id:'18500479612113742',name:'회원'}]};await m.handle('join',e);const [summary,detail]=messages.at(-1).split('\u200b'.repeat(1200));assert.equal(summary,'@회원님이 입장하셨습니다.');assert.equal(detail,'\n\n━━━━━━━━━━━━━━━━\n\n@회원님이 입장하셨습니다.\n\n01　𝗣𝗥𝗢𝗙𝗜𝗟𝗘\n\n닉네임　: 회원\n아이디　: 18500479612113742\n오픈링크 : https://open.kakao.com/o/sExample\n\n02　𝗔𝗖𝗧𝗜𝗩𝗜𝗧𝗬\n\n입장 시각 : 2026.11.29 22:46:12\n재입장　 : 2회\n\n━━━━━━━━━━━━━━━━');
  await m.handle('leave',e);const [leaveSummary,leaveDetail]=messages.at(-1).split('\u200b'.repeat(1200));assert.equal(leaveSummary,'@회원님이 퇴장하셨습니다.');assert.match(leaveDetail,/아이디　: 18500479612113742/);assert.match(leaveDetail,/퇴장 시각　: 2026\.11\.29 22:46:12/);assert.match(leaveDetail,/답장으로 k 입력 시/);assert.match(leaveDetail,/체류 시간　: 기록 없음/);assert.deepEqual(calls,[['1','18500479612113742']]);
 });
 test('join survives missing, invalid or failed profile lookup and timeout',async()=>{
  for(const lookupProfile of [async()=>'',async()=> 'https://example.com/o/sFake',async()=>{throw Error('no profile')},()=>new Promise(()=>{})]){
-  let out;const send=async(r,t)=>{out=t;};const m=createMembership({botId:()=> '10',send,lookupProfile,profileTimeoutMs:10});const core=createCore({send});m.register(core);await core.handle({text:'-입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});assert.equal(await m.handle('join',event()),1);assert.ok(out.includes('오픈링크 : 확인 불가'));assert.ok(out.includes('아이디　: 20'));
+  let out;const send=async(r,t)=>{out=t;};const m=createMembership({botId:()=> '10',send,lookupProfile,profileTimeoutMs:10});const core=createCore({send});m.register(core);await core.handle({text:'!입장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});assert.equal(await m.handle('join',event()),1);assert.ok(out.includes('오픈링크 : 확인 불가'));assert.ok(out.includes('아이디　: 20'));
  }
 });
 
 test('non-open profile join is a real mention with folded details; open or unknown profile and leave stay normal',async()=>{
  const out=[],send=async(r,t,o)=>out.push({t,o});let profile={profileType:2,url:''};
  const m=createMembership({botId:()=> '10',send,lookupProfile:async()=>profile});const core=createCore({send});m.register(core);
- for(const text of ['-입장알림 on','-퇴장알림 on'])await core.handle({text,roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+ for(const text of ['!입장알림 on','!퇴장알림 on'])await core.handle({text,roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  let log=100;const run=async(kind)=>m.handle(kind,{...event(),message:{logId:String(++log)}});
  for(const type of [1,2,4]){profile={profileType:type,url:''};await run('join');const x=out.at(-1);assert.equal(x.t.split('\u200b'.repeat(1200))[0],'@테스트 사용자님이 입장하셨습니다.');assert.deepEqual(x.o,{mentions:[{userId:'20',at:[1],len:'테스트 사용자'.length}]});assert.match(x.t,/오픈링크 : 없음/);assert.match(x.t,/오픈프로필로 변경해 주세요/);assert.match(x.t,/아이디　: 20/);}
  profile={profileType:3,url:'https://open.kakao.com/o/Example'};await run('join');assert.match(out.at(-1).t,/테스트 사용자님이 입장하셨습니다/);assert.deepEqual(out.at(-1).o,{mentions:[{userId:'20',at:[1],len:'테스트 사용자'.length}]});
@@ -53,7 +53,7 @@ test('leave mention rejection falls back to plain name and retains reply target'
  const out=[],notices=[];
  const send=async(r,t,o)=>{if(o?.mentions)throw Error('mention rejected');out.push(t);return {body:{logId:'1234'}};};
  const core=createCore({send}),m=createMembership({botId:()=> '10',send,onLeaveNotice:n=>notices.push(n)});
- m.register(core);await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+ m.register(core);await core.handle({text:'!퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  assert.equal(await m.handle('leave',event()),1);
  assert.equal(out.at(-1).split('\u200b'.repeat(1200))[0],'테스트 사용자님이 퇴장하셨습니다.');
  assert.doesNotMatch(out.at(-1),/BOT/);assert.equal(notices[0].userId,'20');
@@ -62,7 +62,7 @@ test('leave mention rejection falls back to plain name and retains reply target'
 test('membership timeout preserves already confirmed profile type and name, no stale guess',async()=>{
  const out=[],send=async(r,t)=>out.push(t);
  const m=createMembership({botId:()=> '10',send,profileTimeoutMs:10,lookupProfile:(r,u,kind,event,partial)=>{partial({profileType:2,name:'확인된 회원'});return new Promise(()=>{});}});
- const core=createCore({send});m.register(core);await core.handle({roomId:'1',userId:'10',text:'-입장알림 on',msg:{room:{isOpenChat:true}}});
+ const core=createCore({send});m.register(core);await core.handle({roomId:'1',userId:'10',text:'!입장알림 on',msg:{room:{isOpenChat:true}}});
  await m.handle('join',{...event(),members:[{id:'20',name:''}]});
  assert.equal(out.at(-1).split('\u200b'.repeat(1200))[0],'@확인된 회원님이 입장하셨습니다.');assert.match(out.at(-1),/오픈프로필로 변경해 주세요/);
  assert.match(out.at(-1),/재입장　 : 확인 불가/);assert.match(out.at(-1),/오픈링크 : 없음/);
@@ -72,7 +72,7 @@ test('leave notice with known name never waits on profile lookup; missing name u
  const out=[],notices=[];let calls=0;
  const send=async(r,t,o)=>{out.push({t,o});return {body:{logId:'1234'}};};
  const m=createMembership({botId:()=> '10',send,lookupProfile:async()=>{calls++;return {name:'네트워크 이름'};},getLeaveProfile:()=>({name:'캐시 이름',profileType:3}),onLeaveNotice:n=>notices.push(n)});
- const core=createCore({send});m.register(core);await core.handle({text:'-퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+ const core=createCore({send});m.register(core);await core.handle({text:'!퇴장알림 on',roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
  await m.handle('leave',event());assert.equal(calls,0);assert.equal(notices[0].userId,'20');assert.match(out.at(-1).t,/프로필　: 오픈프로필/);assert.doesNotMatch(out.at(-1).t,/채팅방 :|퇴장 기록/);
  await m.handle('leave',{...event(),message:{logId:'101'},members:[{id:'30',name:''}]});assert.equal(calls,0);assert.match(out.at(-1).t,/@캐시 이름님이 퇴장하셨습니다/);assert.doesNotMatch(out.at(-1).t,/open.kakao.com/);assert.equal(notices.at(-1).userId,'30');
 });
@@ -118,18 +118,18 @@ test('custom join message is room scoped, persisted while disabled, mentions exa
  const send=async(r,t,o)=>out.push({r,t,o}),opts={dir,botId:()=> '10',send,onPersist:k=>keys.push(k)};
  let m=createMembership(opts),core=createCore({send});m.register(core);
  const cmd=(text,roomId='1',userId='10')=>core.handle({text,roomId,userId,msg:{room:{isOpenChat:true}}});
- await cmd('-입장변경 환영합니다, {닉네임}님!');
+ await cmd('!입장변경 환영합니다, {닉네임}님!');
  assert.equal(out.at(-1).t,'환영합니다, {닉네임}님!');
- await cmd('-입장변경 {닉네임}님 잘못된 문구','1','20');
+ await cmd('!입장변경 {닉네임}님 잘못된 문구','1','20');
  m.setAll('1',false);m=createMembership(opts);core=createCore({send});m.register(core);
- await cmd('-입장알림 on');await cmd('-입장알림 on','2');
+ await cmd('!입장알림 on');await cmd('!입장알림 on','2');
  await m.handle('join',event());
  assert.equal(out.at(-1).t,'환영합니다, @테스트 사용자님!');
  assert.deepEqual(out.at(-1).o.mentions,[{userId:'20',at:['환영합니다, @'.length],len:'테스트 사용자'.length}]);
  assert.doesNotMatch(out.at(-1).t,/아이디　:|\u200b/);
  await m.handle('join',event('2'));assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
- await cmd('-입장변경 {닉네임} {닉네임}');assert.match(out.at(-1).t,/최대 한 번/);
- await cmd('-입장변경 초기화');
+ await cmd('!입장변경 {닉네임} {닉네임}');assert.match(out.at(-1).t,/최대 한 번/);
+ await cmd('!입장변경 초기화');
  await m.handle('join',{...event(),message:{logId:'101'}});
  assert.match(out.at(-1).t,/^@테스트 사용자님이 입장하셨습니다/);
  assert.match(out.at(-1).t,/아이디　: 20/);
@@ -143,7 +143,7 @@ test('custom welcome preserves multiline emoji and links without a nickname plac
   const send=async(r,t,o)=>out.push({r,t,o}),opts={dir,botId:()=> '10',send};
   let m=createMembership(opts),core=createCore({send});m.register(core);
   const text='어서오세요🙇🏻‍♀️ 반갑습니다!\n공지사항 필독 부탁드립니다 ₍ᐢ..ᐢ₎♡̷\n\n👉🏻오픈프로필 변경✅\n\n디스코드 서버 링크⬇️⤵️\nhttps://discord.gg/Example';
-  await core.handle({text:'-입장변경 '+text.replace(/\n/g,'\r\n'),roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
+  await core.handle({text:'!입장변경 '+text.replace(/\n/g,'\r\n'),roomId:'1',userId:'10',msg:{room:{isOpenChat:true}}});
   m=createMembership(opts);m.setAll('1',true);
   await m.handle('join',event());
   assert.equal(out.at(-1).t,text);

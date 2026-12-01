@@ -29,7 +29,7 @@ function createChatRanking({list,getName=()=>'',now=Date.now}={}){
   const pages=Math.ceil(rows.length/PAGE),page=Number(e.args[0]||1);
   if(page>pages)return '존재하지 않는 페이지입니다. (1~'+pages+')';
   const compact=r=>r.rank+'. '+name(r).slice(0,24)+' '+num(r.chats);
-  return fold(summary,LINE+'\n[ '+page+'/'+pages+' 페이지 · 단위: 회 ]\n'+rows.slice((page-1)*PAGE,page*PAGE).map(compact).join('\n')+'\n'+LINE+(page<pages?'\n다음 : -채팅순위전체 '+(page+1):''));
+  return fold(summary,LINE+'\n[ '+page+'/'+pages+' 페이지 · 단위: 회 ]\n'+rows.slice((page-1)*PAGE,page*PAGE).map(compact).join('\n')+'\n'+LINE+(page<pages?'\n다음 : !채팅순위전체 '+(page+1):''));
  }
  return {register(core){for(const [name,description] of [['채팅순위','누적 채팅 순위 상위 10명'],['채팅순위전체','누적 채팅 전체 순위 (100명/페이지)'],['내채팅','내 누적 채팅량과 순위']])core.register({name,description,execute:e=>execute(e,name)});}};
 }
