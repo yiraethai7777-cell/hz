@@ -17,5 +17,5 @@ test('id, photo and open link enforce bot/owner/cohost before target lookup',asy
  await cmd('!id','3000',4,{message:{type:26,attachment:{src_userId:'18500479612113742',src_logId:'6000'}}});assert.equal(out.at(-1),'회원님의 아이디\n18500479612113742');
  await cmd('!프사','3000',4);assert.equal(calls.at(-1),'photo');
  await cmd('!옾링','3000',1);assert.equal(calls.at(-1),'link');
- await cmd('!도움말','3000',2);const detail=out.at(-1).split('[ 관리자명령어 ]')[1];for(const n of ['id','프사','옾링'])assert.ok(detail.includes('-'+n+' :'));
+ await cmd('!도움말','3000',2);const detail=out.at(-1).split('[ 관리자명령어 ]')[1];for(const n of ['id','프사','옾링'])assert.ok(detail.includes('!'+n+' :'));
 });

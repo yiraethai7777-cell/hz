@@ -72,7 +72,7 @@ test('unavailable operations return their status without sending requests', asyn
   const forbidden = () => assert.fail('unexpected VOX request');
   const { replies, run } = setup({ status: async () => ({}), stop: forbidden, join: forbidden, acceptRole: forbidden });
   for (const command of ['보룸참가', '진행자주기', '진행자받기', '스피커주기', '스피커받기']) {
-    assert.equal(await run('-' + command), true);
+    assert.equal(await run('!' + command), true);
   }
   assert.equal(replies.length, 5);
   for (const reply of replies) assert.doesNotMatch(reply, /VOX|WebRTC|Keepalive|규격|검증|패킷/i);
