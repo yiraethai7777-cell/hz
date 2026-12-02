@@ -59,12 +59,29 @@ function collect(a,count,random,at,cooldown){
  s.lastAt=at;return {catches,discovered:Object.keys(s.discovered).length};
 }
 const caption=f=>'['+TIERS[f.tier]+'] '+f.name+' · '+f.size.toFixed(1)+'cm · '+num(f.value)+'코인';
+// Resolve the installed Korean fonts explicitly in the deployed container.
+const FONT_FAMILY='Noto Sans CJK KR';
+let cardFontOptions;
+function fishingFontOptions(Resvg){
+ if(cardFontOptions)return cardFontOptions;
+ const fontFiles=['Regular','Bold'].map(w=>'/usr/share/fonts/opentype/noto/NotoSansCJK-'+w+'.ttc').filter(p=>fs.existsSync(p));
+ const font={loadSystemFonts:fontFiles.length===0,fontFiles,defaultFontFamily:FONT_FAMILY,sansSerifFamily:FONT_FAMILY};
+ const {PNG}=require('pngjs');
+ // Probe each text run on a transparent canvas in the actual runtime, not just the build.
+ for(const sample of ['낚시 도감 물고기','123.4 cm 5%']){
+  const probe='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="70"><text x="5" y="48" font-family="'+FONT_FAMILY+'" font-weight="700" font-size="32" fill="white">'+sample+'</text></svg>';
+  const pixels=PNG.sync.read(new Resvg(probe,{font}).render().asPng()).data;
+  let painted=0;for(let i=3;i<pixels.length;i+=4)if(pixels[i]>80)painted++;
+  if(painted<80)throw Error('Fishing card font render unavailable: '+sample);
+ }
+ return cardFontOptions=font;
+}
 async function renderCard(f,collected){
  const {Resvg}=require('@resvg/resvg-js');
  const base=await fs.promises.readFile(path.join(ASSETS,String(f.tier+1).padStart(2,'0')+'_'+KEYS[f.tier]+'.png'));
  const fish=await fs.promises.readFile(path.join(ASSETS,'fish',f.file));
  const uri=b=>'data:image/png;base64,'+b.toString('base64'),color=COLORS[f.tier],pct=Math.floor(collected*100/50);
- const tx=(x,y,size,t,fill='#f8fafc',weight=600)=>'<text x="'+x+'" y="'+y+'" font-family="Noto Sans CJK KR, Noto Sans KR, NanumGothic, sans-serif" font-size="'+size+'" font-weight="'+weight+'" fill="'+fill+'">'+esc(t)+'</text>';
+ const tx=(x,y,size,t,fill='#f8fafc',weight=600)=>'<text x="'+x+'" y="'+y+'" font-family="Noto Sans CJK KR" font-size="'+size+'" font-weight="'+weight+'" fill="'+fill+'">'+esc(t)+'</text>';
  const rect=(x,y,w,h,fill,rx=0,stroke='none')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="3"/>';
  // Use the uploaded tier card as the frame, replacing the sample data rather than showing stale sample numbers.
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="864" height="630" viewBox="0 0 1440 1050"><defs><linearGradient id="sea" x2="0%" y2="100%"><stop stop-color="#075b9f"/><stop offset="1" stop-color="#061c45"/></linearGradient></defs><image href="'+uri(base)+'" width="1440" height="1050" preserveAspectRatio="none"/>'
@@ -73,7 +90,7 @@ async function renderCard(f,collected){
  +rect(299,744,420,115,'#101b2d',10)+tx(315,786,34,'사용한 낚시대')+tx(315,843,43,f.rod,'#ffe36c')
  +rect(1022,744,307,115,'#101b2d',10)+tx(1040,786,34,'사용한 미끼')+tx(1040,843,40,f.bait,'#d8a7ff')
  +rect(275,881,1063,115,'#101b2d',10)+tx(292,926,38,'도감 수집률 : '+collected+' / 50종',color)+rect(292,950,850,40,'#071326',20,color)+rect(297,955,840*pct/100,30,color,15)+tx(1165,986,39,pct+'%')+'</svg>';
- return new Resvg(svg,{font:{loadSystemFonts:true}}).render().asPng();
+ return new Resvg(svg,{font:fishingFontOptions(Resvg)}).render().asPng();
 }
 function registerFishing(core,{get,mutate,sendPhoto,canHandle=()=>true,now=Date.now,random=Math.random,cooldown=()=>30000,logger=console}={}){
  const message=s=>format('FISHING',s);
