@@ -136,9 +136,26 @@ function createGameAccounts({dir,botId=()=>'',now=Date.now,onPersist=()=>{},getN
   save(r,{...data,users:{...data.users,[u]:{...a,coins:balance,name:nameOf(r,u,a,name)}},quizRewards:{...receipts,[key]:{userId:u,logId:log,amount,at:now()}}});
   return {status:'paid',amount,balance};
  }
+ // Fishing mutations are synchronous and share the account snapshot with wallet/transfer.
+ function mutateFishing(e,fn){
+  if(!scope(e)||!canHandle(e))return null;
+  const r=e.roomId,u=e.userId,log=id(e.msg?.message?.logId??e.msg?.logId??e.msg?.raw?.chatLog?.logId);
+  if(!log)return {error:'요청 ID를 확인할 수 없습니다.'};
+  const data=read(r).data,old=data.users[u];
+  if(!old)return {error:'먼저 !게임가입을 해주세요.'};
+  if(!validCoins(old.coins))return {error:'잔액을 확인할 수 없습니다.'};
+  const receipts=old.fishingReceipts??[];
+  if(receipts.includes(log))return null;
+  const account=structuredClone(old),result=fn(account);
+  if(!result||result.error)return result;
+  if(!validCoins(account.coins))return {error:'코인 한도를 초과합니다.'};
+  account.fishingReceipts=[...receipts.slice(-127),log];
+  save(r,{...data,users:{...data.users,[u]:account}});
+  return result;
+ }
  function register(core){
   for(const [name,description,fn,section='GAME'] of [['게임가입','게임 계정 생성',join],['지갑','보유 코인 및 재산 순위',wallet],['송금','코인 송금 (멘션 / 답장)',transfer],['코인순위','현재 방 코인 순위 TOP 10',ranking],['인벤','보유 아이템 확인',inventory],['코인지급','코인 지급 (멘션 / ID / 답장)',e=>adjust(e,true),'BOT'],['코인회수','코인 회수 (멘션 / ID / 답장)',e=>adjust(e,false),'BOT']])core.register({name,section,description,execute:e=>scope(e)?fn(e):error('오픈채팅방에서만 사용할 수 있습니다.')});
  }
- return {register,get,rewardQuiz};
+ return {register,get,rewardQuiz,mutateFishing};
 }
 module.exports={createGameAccounts};
