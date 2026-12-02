@@ -27,7 +27,7 @@ const normalized=s=>String(s).replace(/\s+/g,'');
 const findItem=(s,list=ITEMS)=>list.find(x=>normalized(x.name)===normalized(s));
 const findFish=s=>FISH.find(f=>normalized(f.name)===normalized(s)||String(f.id)===s);
 const itemQty=(a,key)=>a.inventory?.[key]?.quantity||0;
-const state=a=>a.fishing??={discovered:{},rod:'rod0',bait:null,potion:null,lastAt:null};
+const state=a=>{a.inventory??={};a.inventory.rod0??={name:RODS[0].name,category:'낚시대',quantity:1};return a.fishing??={discovered:{},rod:'rod0',bait:null,potion:null,lastAt:null};}
 function stack(a,item,delta,value=0){
  a.inventory??={};const old=a.inventory[item.key]||{};
  const quantity=(old.quantity||0)+delta,totalValue=(old.totalValue||0)+value;
@@ -67,7 +67,7 @@ async function renderCard(f,collected){
  const tx=(x,y,size,t,fill='#f8fafc',weight=600)=>'<text x="'+x+'" y="'+y+'" font-family="Noto Sans CJK KR, Noto Sans KR, NanumGothic, sans-serif" font-size="'+size+'" font-weight="'+weight+'" fill="'+fill+'">'+esc(t)+'</text>';
  const rect=(x,y,w,h,fill,rx=0,stroke='none')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="3"/>';
  // Use the uploaded tier card as the frame, replacing the sample data rather than showing stale sample numbers.
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="864" height="630" viewBox="0 0 1440 1050"><defs><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#075b9f"/><stop offset="1" stop-color="#061c45"/></linearGradient></defs><image href="'+uri(base)+'" width="1440" height="1050" preserveAspectRatio="none"/>'
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="864" height="630" viewBox="0 0 1440 1050"><defs><linearGradient id="sea" x2="0%" y2="100%"><stop stop-color="#075b9f"/><stop offset="1" stop-color="#061c45"/></linearGradient></defs><image href="'+uri(base)+'" width="1440" height="1050" preserveAspectRatio="none"/>'
  +rect(104,269,511,440,'url(#sea)',42,color)+'<image href="'+uri(fish)+'" x="120" y="280" width="480" height="416" preserveAspectRatio="xMidYMid meet"/>'
  +rect(636,376,698,328,'#101b2d',14)+tx(666,480,f.name.length>8?65:85,f.name)+rect(666,516,637,3,color)+tx(678,590,45,'크기 :')+tx(905,590,50,f.size.toFixed(1)+'cm','#43b9ee')+tx(678,670,45,'판매가 :')+tx(905,670,47,num(f.value)+'코인','#ffe36c')
  +rect(299,744,420,115,'#101b2d',10)+tx(315,786,34,'사용한 낚시대')+tx(315,843,43,f.rod,'#ffe36c')
@@ -111,7 +111,7 @@ function registerFishing(core,{get,mutate,sendPhoto,canHandle=()=>true,now=Date.
  }
  function usePotion(e){const item=findItem(e.args.join(' '),POTIONS);if(!item)return message('사용법 : !물약사용 이름');return change(e,a=>{const s=state(a);if(s.potion?.remaining>0)return {error:'이미 사용 중인 물약이 있습니다.'};if(!itemQty(a,item.key))return {error:'보유하지 않은 물약입니다.'};stack(a,item,-1);s.potion={key:item.key,remaining:10};return {text:message(item.name+' 사용 완료 (다음 10마리까지)')};});}
  function sell(e){const args=[...e.args];const all=args.join(' ')==='전체';let count=1;if(!all&&args.length>1&&/^\d+$/.test(args.at(-1)))count=Number(args.pop());const f=all?null:findFish(args.join(' '));if(!all&&(!f||!Number.isSafeInteger(count)||count<1))return message('사용법 : !물고기판매 이름 [수량] / 전체');
-  return change(e,a=>{let total=0,n=0;for(const x of all?FISH:[f]){const key='fish'+x.id,old=a.inventory?.[key];if(!old?.quantity){if(!all)return {error:'보유한 물고기가 없습니다.'};continue;}const q=all?old.quantity:count;if(q>old.quantity)return {error:'물고기 수량이 부족합니다.'};const v=q===old.quantity?old.totalValue:Math.floor(old.totalValue*q/old.quantity);total+=v;n+=q;if(!Number.isSafeInteger(total)||!Number.isSafeInteger(a.coins+total))return {error:'코인 한도를 초과합니다.'};stack(a,{key,name:x.name,category:'물고기'},-q,-v);}if(!n)return {error:'판매할 물고기가 없습니다.'};a.coins+=total;return {text:message(n+'마리 판매 완료\\n판매 금액 : '+num(total)+'코인\\n보유 코인 : '+num(a.coins))};});
+  return change(e,a=>{let total=0,n=0;for(const x of all?FISH:[f]){const key='fish'+x.id,old=a.inventory?.[key];if(!old?.quantity){if(!all)return {error:'보유한 물고기가 없습니다.'};continue;}const q=all?old.quantity:count;if(q>old.quantity)return {error:'물고기 수량이 부족합니다.'};const v=q===old.quantity?old.totalValue:Number(BigInt(old.totalValue)*BigInt(q)/BigInt(old.quantity));total+=v;n+=q;if(!Number.isSafeInteger(total)||!Number.isSafeInteger(a.coins+total))return {error:'코인 한도를 초과합니다.'};stack(a,{key,name:x.name,category:'물고기'},-q,-v);}if(!n)return {error:'판매할 물고기가 없습니다.'};a.coins+=total;return {text:message(n+'마리 판매 완료\\n판매 금액 : '+num(total)+'코인\\n보유 코인 : '+num(a.coins))};});
  }
  const wrap=fn=>async e=>{if(e.msg?.room?.isOpenChat!==true||!canHandle(e))return null;const r=await fn(e);return r?.error?message(r.error):r?.text??r;};
  for(const [name,description,fn,hidden=false] of [
