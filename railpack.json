@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "buildAptPackages": [
+    "...",
+    "fonts-noto-cjk"
+  ],
+  "deploy": {
+    "aptPackages": [
+      "...",
+      "fonts-noto-cjk"
+    ]
+  }
+}
