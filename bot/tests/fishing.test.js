@@ -28,3 +28,19 @@ test('uploaded card and fish render into a dynamic PNG',async()=>{
  const f={...FISH[27],size:42.8,value:4280,rod:'황금 낚시대',bait:'고급 새우'};
  const b=await renderCard(f,17);assert.ok(b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));assert.equal(b.readUInt32BE(16),864);assert.equal(b.readUInt32BE(20),630);
 });
+
+test('fishing card actually paints Korean names, numbers and equipment text',async()=>{
+ const {PNG}=require('pngjs');
+ const f={...FISH[27],size:42.8,value:4280,rod:'황금 낚시대',bait:'고급 새우'};
+ const a=PNG.sync.read(await renderCard(f,17));
+ const b=PNG.sync.read(await renderCard({...f,name:'만새기',size:83.2,value:9270,rod:'기본 낚시대',bait:'지렁이'},17));
+ // Only dynamic text changes: the source fish, tier frame, progress and panels remain identical.
+ for(const [label,x0,y0,x1,y1] of [['name',399,232,780,301],['size',540,324,775,360],['price',540,371,785,409],['rod',185,481,425,513],['bait',621,481,795,513]]){
+  let changed=0;
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const i=(y*a.width+x)*4;
+   if(Math.abs(a.data[i]-b.data[i])+Math.abs(a.data[i+1]-b.data[i+1])+Math.abs(a.data[i+2]-b.data[i+2])>24)changed++;
+  }
+  assert.ok(changed>20,label+' text is missing or unchanged');
+ }
+});
