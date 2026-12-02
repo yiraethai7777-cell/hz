@@ -97,6 +97,7 @@ async function startKakao({authPath,dataDir,website,roomList,database}){
  quiz.register(core);
  typing.register(core);
  power.register(core);
+ require('./manage/broadcast').registerBroadcast(core,{isBot:power.isBot,enabled:power.enabled,allowedRooms:rooms,ready:()=>ready&&client.connected!==false,listRooms:()=>client.getKnownChatRooms().filter(r=>client._buildRoomPayload(r.id).isOpenChat===true).map(r=>r.id),send});
  modes.register(core);
  gameCooldowns.register(core);
  registerValorant(core,{dir:dataDir,onPersist});
