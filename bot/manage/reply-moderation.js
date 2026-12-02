@@ -64,7 +64,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
   if(!allowed(msg,r,actor,bot))return format('ADMIN','관리 권한이 없습니다.');
   const target=await resolveTarget({msg,args:e.args,roomId:r,fetchMessage,noticeTarget:log=>{const n=state.notices[r+':'+log];return n?.bot===bot&&n.roomId===r?{id:n.userId,name:n.name}:null;}});
   if(!isEnabled(r))return null;
-  if(!target)return format('ADMIN','사용법 : -'+(release?'내풀':'벤')+' (멘션 / 아이디 / 답장)\n원문 대상이 확인되지 않으면 실행하지 않습니다.');
+  if(!target)return format('ADMIN','사용법 : !'+(release?'내풀':'벤')+' (멘션 / 아이디 / 답장)\n원문 대상이 확인되지 않으면 실행하지 않습니다.');
   const uid=id(target.id);if(!uid||uid===actor||uid===bot)return format('ADMIN','본인 또는 봇은 대상으로 지정할 수 없습니다.');
   const key=r+':'+uid;if(locked.has(key))return format('ADMIN','해당 사용자를 처리 중입니다.');
   locked.add(key);let kicked=false,logged=false;
@@ -102,7 +102,7 @@ function createReplyModeration({dir,allowedRooms=null,isEnabled=()=>true,botId=(
   core.register({name:'내풀',section:'MANAGEMENT',description:'강퇴 후 벤 해제 (멘션 / 아이디 / 답장)',execute:e=>direct(e,true)});
   for(const [name,add] of [['관리자추가',true],['관리자삭제',false]])core.register({name,section:'BOT',description:'방별 추가 관리자 '+(add?'등록':'삭제')+' (사용자 ID)',execute:e=>{
    if(e.userId!==id(botId()))return format('ADMIN','봇 계정만 설정할 수 있습니다.');
-   const target=id(e.args[0]);if(e.args.length!==1||!target||target===id(botId()))return format('ADMIN','사용법 : -'+name+' (사용자 ID)');
+   const target=id(e.args[0]);if(e.args.length!==1||!target||target===id(botId()))return format('ADMIN','사용법 : !'+name+' (사용자 ID)');
    const list=new Set(state.admins[e.roomId]||[]);if(add)list.add(target);else list.delete(target);state.admins[e.roomId]=[...list];save();record(e.roomId,e.userId,e.msg,target,getName(e.roomId,target),'!'+name,add?'관리자 등록 완료':'관리자 삭제 완료');return format('ADMIN','관리자 '+(add?'추가':'삭제')+' 완료\n아이디 : '+target);
   }});
  }

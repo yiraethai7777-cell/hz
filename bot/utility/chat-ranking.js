@@ -7,7 +7,7 @@ function createChatRanking({list,getName=()=>'',now=Date.now}={}){
  const last=new Map();
  function execute(e,cmd){
   if(e.msg?.room?.isOpenChat!==true)return '오픈채팅방에서만 사용할 수 있습니다.';
-  if(cmd==='채팅순위전체'?e.args.length>1||e.args[0]&&!/^[1-9]\d{0,8}$/.test(e.args[0]):e.args.length)return '사용법 : -'+cmd+(cmd==='채팅순위전체'?' [페이지]':'');
+  if(cmd==='채팅순위전체'?e.args.length>1||e.args[0]&&!/^[1-9]\d{0,8}$/.test(e.args[0]):e.args.length)return '사용법 : !'+cmd+(cmd==='채팅순위전체'?' [페이지]':'');
   const key=e.roomId+':'+e.userId,at=now();
   if(last.has(key)&&at-last.get(key)<3000)return '채팅 순위 명령어는 3초 후 다시 사용해 주세요.';
   last.delete(key);last.set(key,at);while(last.size>2048)last.delete(last.keys().next().value);

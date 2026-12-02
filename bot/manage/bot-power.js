@@ -33,7 +33,7 @@ function createBotPower({dir,botId=()=>'',onPersist=()=>{},onChange=()=>{},audit
  function register(core){for(const [name,on] of [['봇켜기',true],['봇끄기',false]])core.register({name,section:'BOT',description:'현재 방 봇 '+(on?'활성화':'비활성화')+' (봇 계정 전용)',execute:e=>{
   if(!isBot(e.userId))return format('ADMIN','봇 계정만 사용할 수 있습니다.');
   if(!id(e.roomId)||e.msg?.room?.isOpenChat!==true)return format('ADMIN','오픈채팅방에서만 사용할 수 있습니다.');
-  if(e.args.length)return format('ADMIN','사용법 : -'+name);
+  if(e.args.length)return format('ADMIN','사용법 : !'+name);
   const unchanged=enabled(e.roomId)===on;set(e.roomId,on);
   if(!unchanged)audit?.record({roomId:e.roomId,actorId:e.userId,actorName:e.msg?.sender?.name,targetName:'현재 채팅방',command:'!'+name,result:'봇 '+(on?'ON':'OFF')});
   return format('SYSTEM',unchanged?'이미 봇이 '+(on?'켜져':'꺼져')+' 있습니다.':'현재 채팅방의 봇을 '+(on?'켰습니다.':'껐습니다.'));

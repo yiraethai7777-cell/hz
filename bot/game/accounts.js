@@ -96,7 +96,7 @@ function createGameAccounts({dir,botId=()=>'',now=Date.now,onPersist=()=>{},getN
   const r=e.roomId,u=e.userId,cmd=grant?'코인지급':'코인회수',label=grant?'지급':'회수';
   const isBot=()=>!!id(botId())&&id(botId())===u;
   if(!isBot())return format('ADMIN','봇 계정만 사용할 수 있습니다.');
-  const usage='사용법 : -'+cmd+' @유저 금액\n또는 -'+cmd+' 사용자ID 금액 / 답장으로 -'+cmd+' 금액';
+  const usage='사용법 : !'+cmd+' @유저 금액\n또는 !'+cmd+' 사용자ID 금액 / 답장으로 !'+cmd+' 금액';
   const raw=e.args.at(-1);if(!raw||!/^[1-9]\d{0,15}$/.test(raw))return error(usage);
   const amount=Number(raw);if(!validCoins(amount)||!amount)return error('금액은 양의 정수만 가능합니다.');
   const log=id(e.msg?.message?.logId??e.msg?.logId??e.msg?.raw?.chatLog?.logId);if(!log)return error('요청 ID를 확인할 수 없습니다.');

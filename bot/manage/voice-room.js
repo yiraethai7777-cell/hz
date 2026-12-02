@@ -185,8 +185,8 @@ function registerVoiceRoom(core, {
         request.targetUserId=target.id;
       }else if(argType==='content'){
         request.content=args.join(' ').trim();
-        if(!request.content||[...request.content].length>1000)return '사용법 : -'+name+' (공지 내용, 최대 1000자)';
-      }else if(args.length)return '사용법 : -'+name;
+        if(!request.content||[...request.content].length>1000)return '사용법 : !'+name+' (공지 내용, 최대 1000자)';
+      }else if(args.length)return '사용법 : !'+name;
       const result=await adapter.controlRoom(request);
       for(const [key,value] of Object.entries(roomControlErrors))if(result?.[key])return value;
       if(result?.requestAccepted!==true)return '보룸 요청을 처리하지 못했습니다.';

@@ -17,7 +17,7 @@ function createRoomModes({dir,botId=()=>'',onPersist=()=>{},onManage=()=>{},onGa
  function register(core){for(const [name,kind] of [['관리','manage'],['게임','game']])core.register({name,section:'OWNER',description:name+' 시스템 일괄 설정 (on/off)',execute:e=>{
   if(!canConfigure(e,botId))return format('ADMIN','봇 계정, 방장, 부방장만 사용할 수 있습니다.');
   const r=e.roomId,v=e.args[0]?.toLowerCase();
-  if(e.args.length!==1||!['on','off'].includes(v))return format('ADMIN','사용법 : -'+name+' on/off\n현재 상태 : '+(get(r)[kind]?'ON':'OFF'));
+  if(e.args.length!==1||!['on','off'].includes(v))return format('ADMIN','사용법 : !'+name+' on/off\n현재 상태 : '+(get(r)[kind]?'ON':'OFF'));
   const on=v==='on';
   if(kind==='manage'){
    // Fail closed during a multi-file configuration change. Repeating ON

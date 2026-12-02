@@ -149,7 +149,7 @@ function createChatHide({dir,onPersist=()=>{},allowedRooms=null,isEnabled=()=>tr
    const r=id(e.roomId);
    if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    const u=await exemptionTarget(r,e);
-   if(!u)return format('ADMIN','사용법 : -'+name+' (멘션 / 아이디 / 답장)');
+   if(!u)return format('ADMIN','사용법 : !'+name+' (멘션 / 아이디 / 답장)');
    if(!permitted(r)||!canManage(e))return format('ADMIN','관리 권한이 없습니다.');
    setExempt(r,u,on);
    const result=on?'홍보 허용 완료':'홍보 허용 해제';

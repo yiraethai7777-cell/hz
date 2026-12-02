@@ -134,7 +134,7 @@ test('promotion exemptions are room scoped, persisted, revocable, and only bypas
   assert.match(await b.cmd('1','1000','108','!홍보불가 4000'),/홍보 허용 해제/);
   assert.equal(await b.observe('1','4000','109','https://open.kakao.com/o/TestRoom1'),true);
   await b.observe('1','5000','110','hello');
-  assert.match(await b.cmd('1','1000','111','!홍보가능',{message:{logId:'111',type:26},attachmentsRaw:[{src_logId:'1100',src_userId:'5000'}]}),/사용법/);
+  assert.match(await b.cmd('1','1000','111','!홍보가능',{message:{logId:'111',type:26},attachmentsRaw:[{src_logId:'1100',src_userId:'5000'}]}),/사용법 : !홍보가능/);
   await b.observe('1','5000','1100','hello');
   assert.match(await b.cmd('1','1000','1101','!홍보가능',{message:{logId:'1101',type:26},attachmentsRaw:[{src_logId:'1100',src_userId:'5000'}]}),/홍보 허용 완료/);
   assert.equal(await b.observe('1','5000','1102','https://open.kakao.com/o/TestRoom1'),false);
